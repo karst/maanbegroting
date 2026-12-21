@@ -4,10 +4,10 @@ services:
     image: ghcr.io/karst/maanbegroting:latest
     restart: unless-stopped
     ports:
-      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8080}:8000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8746}:8000"
     environment:
       APP_SECRET_KEY: ${APP_SECRET_KEY:?Set APP_SECRET_KEY in .env, see .env.example}
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8746}
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
       TIMEZONE: ${TIMEZONE:-Europe/Amsterdam}
       ALLOW_RESET: ${ALLOW_RESET:-true}

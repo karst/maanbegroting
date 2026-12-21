@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
     app_secret_key: SecretStr | None = None
     # Address in the browser, e.g. https://budget.example.nl
-    public_base_url: str = "http://localhost:8080"
+    public_base_url: str = "http://localhost:8746"
     allow_reset: bool = True
     session_hours: int = 24
     seed_demo_data: bool = False

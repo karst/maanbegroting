@@ -18,7 +18,7 @@ curl -fsSLO https://raw.githubusercontent.com/karst/maanbegroting/main/docker-co
 curl -fsSL https://raw.githubusercontent.com/karst/maanbegroting/main/.env.example -o .env
 sed -i "s|^APP_SECRET_KEY=$|APP_SECRET_KEY=$(openssl rand -hex 32)|" .env
 docker compose up -d
-curl http://127.0.0.1:8080/healthz
+curl http://127.0.0.1:8746/healthz
 ```
 
 Update with `docker compose pull && docker compose up -d`. Your data is in the `app_data`

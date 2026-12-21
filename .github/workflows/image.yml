@@ -50,7 +50,7 @@ jobs:
           cp .env.example .env
           sed -i "s|^APP_SECRET_KEY=$|APP_SECRET_KEY=$(openssl rand -hex 32)|" .env
           docker compose up --detach --pull never --wait --wait-timeout 90 || { docker compose logs; exit 1; }
-          curl --fail --silent http://127.0.0.1:8080/healthz
+          curl --fail --silent http://127.0.0.1:8746/healthz
           docker compose exec -T app tesseract --list-langs | grep nld
           docker compose down --volumes
 
