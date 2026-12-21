@@ -9,11 +9,20 @@ Dutch and English.
 
 ## Run
 
+You only need the compose file and a `.env`, not the rest of the code. GitHub builds the image
+for Intel/AMD and ARM.
+
 ```sh
-cp .env.example .env    # then fill in APP_SECRET_KEY
-docker compose up -d --build
+mkdir -p ~/docker/maanbegroting && cd ~/docker/maanbegroting
+curl -fsSLO https://raw.githubusercontent.com/karst/maanbegroting/main/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/karst/maanbegroting/main/.env.example -o .env
+sed -i "s|^APP_SECRET_KEY=$|APP_SECRET_KEY=$(openssl rand -hex 32)|" .env
+docker compose up -d
 curl http://127.0.0.1:8080/healthz
 ```
+
+Update with `docker compose pull && docker compose up -d`. Your data is in the `app_data`
+volume and is kept.
 
 Set `SEED_DEMO_DATA=true` before the first start to load invented example data. If you ran the
 very first version, remove its empty database once with `docker compose down --volumes`.
@@ -45,6 +54,9 @@ pytest
 export APP_SECRET_KEY=$(openssl rand -hex 32)
 uvicorn backend.main:create_app --factory --reload
 ```
+
+To run your own changes in Docker, create a `docker-compose.override.yml` with
+`services: {app: {build: .}}` and use `docker compose up -d --build`.
 
 After changing `backend/models.py`, run `python -m backend.migrations.new "what changed"` and
 check the file it writes.

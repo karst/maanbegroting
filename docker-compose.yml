@@ -1,12 +1,12 @@
+# Works on its own: only this file and a .env next to it are needed.
 services:
   app:
-    build: .
-    image: maanbegroting:local
+    image: ghcr.io/karst/maanbegroting:latest
     restart: unless-stopped
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8080}:8000"
     environment:
-      APP_SECRET_KEY: ${APP_SECRET_KEY:-}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?Set APP_SECRET_KEY in .env, see .env.example}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
       TIMEZONE: ${TIMEZONE:-Europe/Amsterdam}
