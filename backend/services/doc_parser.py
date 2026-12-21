@@ -142,9 +142,8 @@ _SUB_CATEGORY_WORDS = {
     ReceiptSubCategory.DEPOSIT: "statiegeld emballage deposit",
     ReceiptSubCategory.HOUSEHOLD: "afwas wasmiddel toilet papier schoonmaak zeep shampoo tandpasta",
     ReceiptSubCategory.DAIRY: "melk yoghurt kwark kaas boter vla milk cheese butter",
-        gross_cents=_first(
-            _labelled_amounts(text, r"bruto\s?(?:loon|salaris)|gross (?:pay|salary)")
-        ),
+    ReceiptSubCategory.MEAT_VEG: "kip kipfilet gehakt vlees worst ham vis zalm tofu vega "
+    "chicken beef",
     ReceiptSubCategory.FRESH_PRODUCE: "appel banan tomaat tomaten sla komkommer paprika ui "
     "aardappel fruit groente apple potato",
     ReceiptSubCategory.DRINKS_SNACKS: "cola bier wijn sap chips koek chocola snoep koffie thee "
