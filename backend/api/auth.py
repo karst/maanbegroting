@@ -157,7 +157,12 @@ def confirm_setup(
 
 @router.post("/login")
 def login(
-    body: Login, request: Request, response: Response, db: Db, vault: AppVault, settings: AppSettings
+    body: Login,
+    request: Request,
+    response: Response,
+    db: Db,
+    vault: AppVault,
+    settings: AppSettings,
 ) -> Me:
     client_ip = request.client.host if request.client else "unknown"
     with _login_lock:

@@ -1,0 +1,243 @@
+"""Categories, budget, subscriptions and the dashboard insights."""
+
+from datetime import date
+from typing import Any
+
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import func, select
+
+from backend.api.deps import Db, Period, PositiveCents, RowId, Today, found
+from backend.api.transactions import TransactionOut, transaction_out
+from backend.enums import (
+    BudgetScope,
+    Cadence,
+    Essentiality,
+    GroupKind,
+    LinkStatus,
+    Origin,
+    SubscriptionReview,
+    SubscriptionTag,
+)
+from backend.models import Category, CategoryGroup, Subscription, TransferLink
+from backend.services import insights
+from backend.services.subscription_detector import normalize_counterparty, run_detector
+
+router = APIRouter(prefix="/api", tags=["budget"])
+
+
+class CategoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    group_id: int
+    key: str | None
+    custom_name: str | None
+    monthly_budget_cents: int
+    budget_scope: BudgetScope
+    default_essentiality: Essentiality
+    is_archived: bool
+
+
+class GroupOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    key: str
+    kind: GroupKind
+    categories: list[CategoryOut]
+
+
+class CategoryIn(BaseModel):
+    group_id: int = Field(ge=1, le=2**63 - 1)
+    custom_name: str = Field(min_length=1, max_length=120)
+    monthly_budget_cents: PositiveCents = 0
+    budget_scope: BudgetScope = BudgetScope.SOLO
+    default_essentiality: Essentiality = Essentiality.UNKNOWN
+
+
+class CategoryPatch(BaseModel):
+    custom_name: str = Field(default="", min_length=1, max_length=120)
+    budget_scope: BudgetScope = BudgetScope.SOLO
+    default_essentiality: Essentiality = Essentiality.UNKNOWN
+    is_archived: bool = False
+
+
+class CategoryBudget(BaseModel):
+    category_id: int = Field(ge=1, le=2**63 - 1)
+    monthly_budget_cents: PositiveCents
+
+
+class BudgetIn(BaseModel):
+    budgets: list[CategoryBudget] = Field(max_length=500)
+
+
+class SubscriptionIn(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    amount_cents: PositiveCents
+    cadence: Cadence
+    tag: SubscriptionTag | None = None
+    category_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
+    price_if_reenabled_cents: PositiveCents | None = None
+    next_expected_on: date | None = None
+
+
+class SubscriptionPatch(BaseModel):
+    name: str = Field(default="", min_length=1, max_length=255)
+    amount_cents: PositiveCents = 0
+    review_status: SubscriptionReview = SubscriptionReview.ACCEPTED
+    tag: SubscriptionTag | None = None
+    category_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
+    price_if_reenabled_cents: PositiveCents | None = None
+    next_expected_on: date | None = None
+
+
+class SubscriptionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    amount_cents: int
+    previous_amount_cents: int | None
+    cadence: Cadence
+    tag: SubscriptionTag | None
+    review_status: SubscriptionReview
+    origin: Origin
+    price_if_reenabled_cents: int | None
+    category_id: int | None
+    first_seen_on: date | None
+    last_seen_on: date | None
+    next_expected_on: date | None
+
+
+class InboxItem(BaseModel):
+    reason: str
+    transaction: TransactionOut
+
+
+class Inbox(BaseModel):
+    transactions: list[InboxItem]
+    discovered_subscriptions: int
+    suggested_transfers: int
+
+
+# --- Categories and budget ---
+
+
+@router.get("/categories")
+def list_categories(db: Db) -> list[GroupOut]:
+    groups = db.scalars(select(CategoryGroup).order_by(CategoryGroup.sort_order))
+    return [GroupOut.model_validate(group) for group in groups]
+
+
+@router.post("/categories", status_code=201)
+def create_category(body: CategoryIn, db: Db) -> CategoryOut:
+    group = found(db, CategoryGroup, body.group_id)
+    category = Category(**body.model_dump(), sort_order=len(group.categories))
+    db.add(category)
+    db.commit()
+    return CategoryOut.model_validate(category)
+
+
+@router.patch("/categories/{category_id}")
+def update_category(category_id: RowId, body: CategoryPatch, db: Db) -> CategoryOut:
+    category = found(db, Category, category_id)
+    for name, value in body.model_dump(exclude_unset=True).items():
+        setattr(category, name, value)
+    db.commit()
+    return CategoryOut.model_validate(category)
+
+
+@router.put("/budget")
+def set_budget(body: BudgetIn, db: Db) -> dict[str, bool]:
+    for item in body.budgets:
+        found(db, Category, item.category_id).monthly_budget_cents = item.monthly_budget_cents
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/budget/proposal")
+def budget_proposal(db: Db, today: Today) -> dict[str, Any]:
+    """Based on past months. Take it over, changed or not, with PUT /api/budget."""
+    return insights.propose_budget(db, today)
+
+
+# --- Subscriptions ---
+
+
+@router.get("/subscriptions")
+def list_subscriptions(
+    db: Db, review_status: SubscriptionReview | None = None
+) -> list[SubscriptionOut]:
+    query = select(Subscription).order_by(Subscription.name)
+    if review_status:
+        query = query.where(Subscription.review_status == review_status)
+    return [SubscriptionOut.model_validate(row) for row in db.scalars(query)]
+
+
+@router.post("/subscriptions", status_code=201)
+def create_subscription(body: SubscriptionIn, db: Db) -> SubscriptionOut:
+    if body.category_id:
+        found(db, Category, body.category_id)
+    subscription = Subscription(
+        **body.model_dump(),
+        normalized_counterparty=normalize_counterparty(body.name),
+        review_status=SubscriptionReview.ACCEPTED,
+        origin=Origin.MANUAL,
+    )
+    db.add(subscription)
+    db.commit()
+    return SubscriptionOut.model_validate(subscription)
+
+
+@router.post("/subscriptions/detect")
+def detect_now(db: Db) -> dict[str, int]:
+    new = run_detector(db)
+    db.commit()
+    return {"found": len(new)}
+
+
+@router.patch("/subscriptions/{subscription_id}")
+def update_subscription(subscription_id: RowId, body: SubscriptionPatch, db: Db) -> SubscriptionOut:
+    subscription = found(db, Subscription, subscription_id)
+    if body.category_id:
+        found(db, Category, body.category_id)
+    for name, value in body.model_dump(exclude_unset=True).items():
+        setattr(subscription, name, value)
+    db.commit()
+    return SubscriptionOut.model_validate(subscription)
+
+
+# --- Insights ---
+
+
+@router.get("/briefing")
+def get_briefing(
+    db: Db, today: Today, period: Period, scope: BudgetScope | None = None
+) -> dict[str, Any]:
+    return insights.briefing(db, period, today, scope)
+
+
+@router.get("/dashboard")
+def get_dashboard(db: Db, today: Today) -> dict[str, Any]:
+    return {
+        "today": today,
+        "safe_to_spend": insights.safe_to_spend(db, today),
+        "radar": insights.subscription_radar(db, today),
+    }
+
+
+@router.get("/inbox")
+def get_inbox(db: Db, today: Today) -> Inbox:
+    discovered = select(func.count()).where(
+        Subscription.review_status == SubscriptionReview.DISCOVERED
+    )
+    suggested = select(func.count()).where(TransferLink.status == LinkStatus.SUGGESTED)
+    return Inbox(
+        transactions=[
+            InboxItem(reason=i["reason"], transaction=transaction_out(i["transaction"]))
+            for i in insights.check_inbox(db, today)
+        ],
+        discovered_subscriptions=db.scalar(discovered) or 0,
+        suggested_transfers=db.scalar(suggested) or 0,
+    )

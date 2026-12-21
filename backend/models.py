@@ -324,6 +324,8 @@ class Transaction(Base):
         server_default=e.Essentiality.UNKNOWN.value,
     )
     user_note: Mapped[str | None] = mapped_column(Text)
+    # The user has looked at it, so it leaves the "check this" inbox for good.
+    is_checked: Mapped[bool] = mapped_column(default=False)
 
     is_internal_transfer: Mapped[bool] = mapped_column(default=False)
     # The own account on the other side. Drives the savings shadow ledger, where

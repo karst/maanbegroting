@@ -1,27 +1,38 @@
 """Builds the app: prepares the database, locks /api, and adds the routers."""
 
+import asyncio
+import contextlib
+import logging
 import shutil
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from backend.api import auth
+from backend.api import accounts, auth, bank, budget, documents, transactions
 from backend.api.deps import require_user
 from backend.config import Settings
 from backend.database import create_db_engine, migrate, wipe
-from backend.models import Account
+from backend.models import Account, BankConnection
+from backend.providers.enable_banking import EnableBanking
 from backend.security import Vault
 from backend.seed import seed_structure
 from backend.seed_demo import seed_demo
+from backend.services.bank_sync import close_consent, sync_due_connections, sync_lock
 from backend.services.matcher import run_matcher
 from backend.services.subscription_detector import run_detector
 
+log = logging.getLogger(__name__)
+
 MIN_SECRET_LENGTH = 32
+MAX_BODY_BYTES = 16 * 1024 * 1024
+SYNC_CHECK_SECONDS = 15 * 60
 ALL_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"]
 
 
@@ -46,6 +57,37 @@ def _fill_database(engine: Engine, settings: Settings) -> None:
             run_detector(session)
 
 
+def _bank_provider(settings: Settings) -> EnableBanking | None:
+    if not settings.enable_banking_app_id:
+        return None
+    try:
+        key = settings.enable_banking_key_file.read_text()
+        return EnableBanking(settings.enable_banking_app_id, key)
+    except (OSError, ValueError) as error:
+        raise RuntimeError(
+            f"ENABLE_BANKING_APP_ID is set, but its key cannot be used: {error}"
+        ) from None
+
+
+async def _sync_forever(app: FastAPI) -> None:
+    """Checks often, but each connection is only synced every `bank_sync_hours`."""
+
+    def job() -> None:
+        provider = app.state.bank_provider
+        if provider is None:
+            return
+        with sync_lock, Session(app.state.engine) as session:
+            hours = app.state.settings.bank_sync_hours
+            sync_due_connections(session, provider, datetime.now(UTC), hours)
+
+    while True:
+        await asyncio.sleep(SYNC_CHECK_SECONDS)
+        try:
+            await run_in_threadpool(job)
+        except Exception:  # one bad round must not end the schedule
+            log.exception("scheduled bank sync failed")
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     secret = settings.app_secret_key.get_secret_value() if settings.app_secret_key else ""
@@ -58,7 +100,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.engine = prepare_database(settings)
+        schedule = asyncio.create_task(_sync_forever(app))
         yield
+        schedule.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await schedule
         app.state.engine.dispose()
 
     app = FastAPI(
@@ -66,12 +112,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.vault = Vault(secret)
+    app.state.bank_provider = _bank_provider(settings)
 
     def wipe_everything() -> None:
-        wipe(app.state.engine)
-        shutil.rmtree(settings.uploads_dir, ignore_errors=True)
-        settings.uploads_dir.mkdir(parents=True, exist_ok=True)
-        _fill_database(app.state.engine, settings)
+        with sync_lock:
+            with Session(app.state.engine) as session:
+                for connection in session.scalars(select(BankConnection)):
+                    close_consent(app.state.bank_provider, connection)
+            wipe(app.state.engine)
+            shutil.rmtree(settings.uploads_dir, ignore_errors=True)
+            settings.uploads_dir.mkdir(parents=True, exist_ok=True)
+            _fill_database(app.state.engine, settings)
 
     app.state.wipe = wipe_everything
 
@@ -79,6 +130,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def protect(request: Request, call_next):
         if request.method not in ("GET", "HEAD") and _is_cross_site(request, settings):
             response = JSONResponse({"detail": "cross_site_request"}, status_code=403)
+        elif error := _body_problem(request):
+            response = JSONResponse({"detail": error[1]}, status_code=error[0])
         else:
             response = await call_next(request)
         response.headers["Content-Security-Policy"] = (
@@ -96,6 +149,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(auth.router)
+    app.include_router(bank.public_router)
+    app.include_router(bank.router)
+    for module in (accounts, documents, transactions, budget):
+        app.include_router(module.router, dependencies=[Depends(require_user)])
 
     # Last, so it only sees unknown paths. Logged out they look like any other route.
     @app.api_route(
@@ -120,3 +177,13 @@ def _is_cross_site(request: Request, settings: Settings) -> bool:
         return False
     allowed = {request.headers.get("host", ""), urlsplit(settings.public_base_url).netloc}
     return urlsplit(origin).netloc not in allowed
+
+
+def _body_problem(request: Request) -> tuple[int, str] | None:
+    """Forms are read before the login check, so limit their size here."""
+    if "chunked" in request.headers.get("transfer-encoding", "").lower():
+        return 411, "length_required"
+    length = request.headers.get("content-length", "0")
+    if not length.isdigit() or int(length) > MAX_BODY_BYTES:
+        return 413, "body_too_large"
+    return None

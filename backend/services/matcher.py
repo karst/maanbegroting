@@ -99,48 +99,78 @@ def link_manually(
 ) -> TransferLink:
     if all(role == LinkRole.COVERED for role in roles.values()):
         raise ValueError("a link needs an outgoing or incoming transaction")
-    already = session.scalars(
-        select(TransferLinkMember)
-        .join(TransferLinkMember.link)
-        .where(
-            TransferLinkMember.transaction_id.in_([t.id for t in roles]),
-            TransferLink.status == LinkStatus.CONFIRMED,
-        )
-    ).first()
-    if already:
-        raise ValueError(f"transaction {already.transaction_id} is already linked")
+    _refuse_linked(session, [t.id for t in roles])
     link = _store(session, Proposal(kind, LinkStatus.CONFIRMED, dict(roles)), Origin.MANUAL)
     session.flush()
     return link
 
 
+def confirm_link(session: Session, link: TransferLink) -> None:
+    """Accept a suggestion."""
+    if link.status != LinkStatus.SUGGESTED:
+        raise ValueError("link is not a suggestion")
+    _refuse_linked(session, [member.transaction_id for member in link.members])
+    link.status = LinkStatus.CONFIRMED
+    _mark_internal(link)
+    session.flush()
+
+
+def forget_account(session: Session, account: Account) -> None:
+    """Undo every link with an account that is about to be deleted, so that money that
+    went there counts again. The matcher may link the rest anew."""
+    for link in session.scalars(select(TransferLink)).all():
+        touches = link.transfer_account_id == account.id or any(
+            member.transaction.account_id == account.id for member in link.members
+        )
+        if touches:
+            unlink(session, link)
+            session.delete(link)
+    session.flush()
+
+
+def _refuse_linked(session: Session, transaction_ids: list[int]) -> None:
+    already = session.scalars(
+        select(TransferLinkMember)
+        .join(TransferLinkMember.link)
+        .where(
+            TransferLinkMember.transaction_id.in_(transaction_ids),
+            TransferLink.status == LinkStatus.CONFIRMED,
+        )
+    ).first()
+    if already:
+        raise ValueError(f"transaction {already.transaction_id} is already linked")
+
+
 def _store(session: Session, proposal: Proposal, origin: Origin) -> TransferLink:
-    other = proposal.other_account
     link = TransferLink(
         kind=proposal.kind,
         status=proposal.status,
         origin=origin,
-        transfer_account_id=other.id if other else None,
+        transfer_account_id=proposal.other_account.id if proposal.other_account else None,
         members=[
             TransferLinkMember(transaction=t, role=role) for t, role in proposal.roles.items()
         ],
     )
     session.add(link)
     if proposal.status == LinkStatus.CONFIRMED:
-        by_role = {role: t for t, role in proposal.roles.items()}
-        opposite = {LinkRole.OUTGOING: LinkRole.INCOMING, LinkRole.INCOMING: LinkRole.OUTGOING}
-        for transaction, role in proposal.roles.items():
-            if role == LinkRole.COVERED:
-                continue
-            transaction.is_internal_transfer = True
-            counterpart = by_role.get(opposite[role])
-            transaction.transfer_account_id = (
-                counterpart.account_id if counterpart else link.transfer_account_id
-            )
+        _mark_internal(link)
     return link
 
 
-def _clean_iban(iban: str | None) -> str:
+def _mark_internal(link: TransferLink) -> None:
+    by_role = {member.role: member.transaction for member in link.members}
+    opposite = {LinkRole.OUTGOING: LinkRole.INCOMING, LinkRole.INCOMING: LinkRole.OUTGOING}
+    for member in link.members:
+        if member.role == LinkRole.COVERED:
+            continue
+        counterpart = by_role.get(opposite[member.role])
+        member.transaction.is_internal_transfer = True
+        member.transaction.transfer_account_id = (
+            counterpart.account_id if counterpart else link.transfer_account_id
+        )
+
+
+def clean_iban(iban: str | None) -> str:
     return re.sub(r"\s", "", iban or "").upper()
 
 
@@ -154,7 +184,7 @@ class _Matcher:
         self._used: set[int] = set()
         self._transactions = transactions
         self._account = {a.id: a for a in accounts}
-        self._by_iban = {_clean_iban(a.iban): a for a in accounts if a.iban}
+        self._by_iban = {clean_iban(a.iban): a for a in accounts if a.iban}
         # Whole words only: the alias "ICS" must not match "Basics".
         self._aliases = [
             (re.compile(rf"(?<!\w){re.escape(alias.strip())}(?!\w)", re.I), account)
@@ -278,7 +308,7 @@ class _Matcher:
 
     def _named_account(self, transaction: Transaction) -> Account | None:
         """The own account a transaction refers to by IBAN or alias."""
-        if iban := _clean_iban(transaction.counterparty_iban):
+        if iban := clean_iban(transaction.counterparty_iban):
             if account := self._by_iban.get(iban):
                 return account
         text = _text(transaction)

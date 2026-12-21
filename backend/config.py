@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     seed_demo_data: bool = False
     enable_llm_doc_parser: bool = False
     ocr_languages: str = "nld+eng"
+    timezone: str = "Europe/Amsterdam"
 
     enable_banking_app_id: str | None = None
     enable_banking_key_file: Path = _DOCKER_SECRETS / "enable_banking.pem"

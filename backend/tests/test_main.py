@@ -90,3 +90,16 @@ def test_database_from_before_migrations_is_refused_not_damaged(settings):
     engine.dispose()
     with pytest.raises(RuntimeError, match="older version"), TestClient(create_app(settings)):
         pass
+
+
+def test_large_or_unmeasured_bodies_are_refused_before_login(anonymous):
+    url = "/api/accounts/1/import"
+    assert anonymous.post(url, content=b"x" * (16 * 1024 * 1024 + 1)).status_code == 413
+    assert anonymous.post(url, content=iter([b"x"])).status_code == 411
+
+
+def test_bank_key_that_cannot_be_read_is_a_clear_error(settings, tmp_path):
+    settings.enable_banking_app_id = "x"
+    settings.enable_banking_key_file = tmp_path / "missing.pem"
+    with pytest.raises(RuntimeError, match="ENABLE_BANKING_APP_ID"):
+        create_app(settings)

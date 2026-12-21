@@ -7,11 +7,17 @@ services:
       - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8080}:8000"
     environment:
       APP_SECRET_KEY: ${APP_SECRET_KEY:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      TIMEZONE: ${TIMEZONE:-Europe/Amsterdam}
+      ALLOW_RESET: ${ALLOW_RESET:-true}
+      ENABLE_BANKING_APP_ID: ${ENABLE_BANKING_APP_ID:-}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
       OCR_LANGUAGES: ${OCR_LANGUAGES:-nld+eng}
       ENABLE_LLM_DOC_PARSER: ${ENABLE_LLM_DOC_PARSER:-false}
     volumes:
       - app_data:/data # database and uploads
+      - ./secrets:/run/secrets:ro
     read_only: true
     tmpfs:
       - /tmp

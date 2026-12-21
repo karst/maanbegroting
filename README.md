@@ -4,18 +4,35 @@ Self-hosted personal finance app: bank transactions, automatic categories and su
 detection, receipts and payslips, a monthly budget, and a Home Assistant integration.
 Dutch and English.
 
-> **Status: step 1.** The database, seeds and core services exist. There is no login, API or
-> user interface yet; every `/api` route answers `401`.
+> **Status: step 2.** Login, API, imports, insights and the bank connection work. There is no
+> user interface yet, and the Home Assistant integration is a placeholder.
 
 ## Run
 
 ```sh
-cp .env.example .env
+cp .env.example .env    # then fill in APP_SECRET_KEY
 docker compose up -d --build
 curl http://127.0.0.1:8080/healthz
 ```
 
-Set `SEED_DEMO_DATA=true` in `.env` before the first start to load invented example data.
+Set `SEED_DEMO_DATA=true` before the first start to load invented example data. If you ran the
+very first version, remove its empty database once with `docker compose down --volumes`.
+
+Do the first-run setup right after starting: until then, whoever opens the app first owns it.
+
+## Connect a bank
+
+Uses [Enable Banking](https://enablebanking.com) in its free mode for your own accounts.
+
+1. Sign in to their Control Panel and register an application for **production**. As redirect
+   URL enter `<PUBLIC_BASE_URL>/api/bank/callback`, which has to be `https`.
+2. Save the private key as `secrets/enable_banking.pem`, readable for the container
+   (`chmod 644`), and put the application ID in `.env` as `ENABLE_BANKING_APP_ID`.
+3. Choose **Activate by linking accounts** and link every account you want to use.
+4. Restart the app and connect the bank from there.
+
+The consent ends after at most 180 days and is renewed the same way as connecting. New
+transactions are fetched three times a day.
 
 ## Develop
 
@@ -25,8 +42,12 @@ Needs Python 3.13. The scan tests also need Tesseract with Dutch and English.
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 pytest
+export APP_SECRET_KEY=$(openssl rand -hex 32)
 uvicorn backend.main:create_app --factory --reload
 ```
+
+After changing `backend/models.py`, run `python -m backend.migrations.new "what changed"` and
+check the file it writes.
 
 ## Layout
 
@@ -38,7 +59,11 @@ uvicorn backend.main:create_app --factory --reload
 | `backend/services/matcher.py` | Links transfers, PayPal and credit card settlements |
 | `backend/services/subscription_detector.py` | Finds monthly, quarterly and yearly charges |
 | `backend/services/doc_parser.py` | Reads receipts and payslips locally |
-| `backend/api/`, `backend/providers/` | Step 2: endpoints and bank connections |
+| `backend/services/ingest.py` | One way in for all transactions, without doubles |
+| `backend/services/insights.py` | Briefing, safe-to-spend, inbox, budget proposal |
+| `backend/api/` | Endpoints; everything but the login needs a session |
+| `backend/providers/` | Bank connection behind one `BankProvider` interface |
+| `backend/migrations/` | Database versions, applied at startup |
 | `frontend/` | React app, for now only the translations |
 | `custom_components/budget_sync/` | Home Assistant integration, placeholder |
 

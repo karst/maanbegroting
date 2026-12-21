@@ -10,7 +10,10 @@
 .env.*
 !.env.example
 docker-compose.override.yml
-/secrets/
+/secrets/*
+!/secrets/.gitkeep
+*.pem
+*.key
 
 # Python
 __pycache__/
