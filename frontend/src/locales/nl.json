@@ -1,0 +1,95 @@
+{
+  "category_groups": {
+    "income": "Inkomsten",
+    "fixed_costs": "Vaste lasten",
+    "subscriptions": "Abonnementen",
+    "household": "Huishouden",
+    "transport": "Vervoer",
+    "leisure": "Vrije tijd",
+    "reserves": "Reserveringen"
+  },
+  "categories": {
+    "salary": "Salaris",
+    "holiday_pay": "Vakantiegeld",
+    "allowances": "Toeslagen",
+    "other_income": "Overige inkomsten",
+    "housing": "Wonen",
+    "energy": "Energie",
+    "water": "Water",
+    "internet_phone": "Internet en telefoon",
+    "health_insurance": "Zorgverzekering",
+    "other_insurance": "Overige verzekeringen",
+    "municipal_taxes": "Gemeentelijke belastingen",
+    "loans": "Leningen",
+    "streaming": "Streaming",
+    "software": "Software",
+    "sports_memberships": "Sport en lidmaatschappen",
+    "other_subscriptions": "Overige abonnementen",
+    "groceries": "Boodschappen",
+    "personal_care": "Persoonlijke verzorging",
+    "home_supplies": "Huis en inrichting",
+    "pets": "Huisdieren",
+    "fuel": "Brandstof",
+    "public_transport": "Openbaar vervoer",
+    "vehicle_costs": "Autokosten",
+    "eating_out": "Uit eten",
+    "hobbies": "Hobby's",
+    "clothing": "Kleding",
+    "gifts": "Cadeaus",
+    "other_spending": "Overige uitgaven",
+    "emergency_fund": "Buffer",
+    "yearly_costs": "Jaarlijkse lasten",
+    "maintenance": "Onderhoud",
+    "holidays": "Vakantie"
+  },
+  "enums": {
+    "account_type": {
+      "personal": "Persoonlijk",
+      "joint": "Samen (En/Of)",
+      "savings": "Spaarrekening",
+      "credit_card": "Credit Card",
+      "paypal": "PayPal"
+    },
+    "essentiality": {
+      "essential": "Noodzakelijk",
+      "flexible": "Flexibel",
+      "discretionary": "Vrije keuze",
+      "unknown": "Nog onbekend"
+    },
+    "subscription_tag": {
+      "must_have": "Onmisbaar",
+      "good_to_have": "Fijn om te hebben",
+      "unnecessary": "Overbodig",
+      "paused": "Gepauzeerd"
+    },
+    "cadence": {
+      "monthly": "Maandelijks",
+      "quarterly": "Per kwartaal",
+      "yearly": "Jaarlijks"
+    },
+    "doc_type": {
+      "receipt": "Bon",
+      "payslip": "Loonstrook",
+      "invoice": "Factuur",
+      "other": "Overig"
+    },
+    "receipt_sub_category": {
+      "fresh_produce": "Groente en fruit",
+      "dairy": "Zuivel",
+      "meat_veg": "Vlees, vis en vega",
+      "drinks_snacks": "Drinken en snacks",
+      "household": "Huishoudelijk",
+      "deposit": "Statiegeld"
+    },
+    "diff_kind": {
+      "interest": "Rente",
+      "rounding": "Afronding",
+      "missing_tx": "Ontbrekende transactie",
+      "other": "Overig"
+    }
+  },
+  "home_assistant": {
+    "disconnected_title": "Koppeling verbroken",
+    "reconnect": "Opnieuw verbinden"
+  }
+}

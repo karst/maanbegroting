@@ -1,0 +1,95 @@
+{
+  "category_groups": {
+    "income": "Income",
+    "fixed_costs": "Fixed costs",
+    "subscriptions": "Subscriptions",
+    "household": "Household",
+    "transport": "Transport",
+    "leisure": "Leisure",
+    "reserves": "Reserves"
+  },
+  "categories": {
+    "salary": "Salary",
+    "holiday_pay": "Holiday pay",
+    "allowances": "Allowances",
+    "other_income": "Other income",
+    "housing": "Housing",
+    "energy": "Energy",
+    "water": "Water",
+    "internet_phone": "Internet and phone",
+    "health_insurance": "Health insurance",
+    "other_insurance": "Other insurance",
+    "municipal_taxes": "Municipal taxes",
+    "loans": "Loans",
+    "streaming": "Streaming",
+    "software": "Software",
+    "sports_memberships": "Sports and memberships",
+    "other_subscriptions": "Other subscriptions",
+    "groceries": "Groceries",
+    "personal_care": "Personal care",
+    "home_supplies": "Home supplies",
+    "pets": "Pets",
+    "fuel": "Fuel",
+    "public_transport": "Public transport",
+    "vehicle_costs": "Vehicle costs",
+    "eating_out": "Eating out",
+    "hobbies": "Hobbies",
+    "clothing": "Clothing",
+    "gifts": "Gifts",
+    "other_spending": "Other spending",
+    "emergency_fund": "Emergency fund",
+    "yearly_costs": "Yearly costs",
+    "maintenance": "Maintenance",
+    "holidays": "Holidays"
+  },
+  "enums": {
+    "account_type": {
+      "personal": "Personal",
+      "joint": "Joint",
+      "savings": "Savings account",
+      "credit_card": "Credit card",
+      "paypal": "PayPal"
+    },
+    "essentiality": {
+      "essential": "Essential",
+      "flexible": "Flexible",
+      "discretionary": "Discretionary",
+      "unknown": "Unknown"
+    },
+    "subscription_tag": {
+      "must_have": "Must have",
+      "good_to_have": "Good to have",
+      "unnecessary": "Unnecessary",
+      "paused": "Paused"
+    },
+    "cadence": {
+      "monthly": "Monthly",
+      "quarterly": "Quarterly",
+      "yearly": "Yearly"
+    },
+    "doc_type": {
+      "receipt": "Receipt",
+      "payslip": "Payslip",
+      "invoice": "Invoice",
+      "other": "Other"
+    },
+    "receipt_sub_category": {
+      "fresh_produce": "Fresh produce",
+      "dairy": "Dairy",
+      "meat_veg": "Meat, fish and veggie",
+      "drinks_snacks": "Drinks and snacks",
+      "household": "Household",
+      "deposit": "Deposit"
+    },
+    "diff_kind": {
+      "interest": "Interest",
+      "rounding": "Rounding",
+      "missing_tx": "Missing transaction",
+      "other": "Other"
+    }
+  },
+  "home_assistant": {
+    "disconnected_title": "Connection lost",
+    "reconnect": "Reconnect"
+  }
+}

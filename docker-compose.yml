@@ -1,0 +1,24 @@
+services:
+  app:
+    build: .
+    image: maanbegroting:local
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8080}:8000"
+    environment:
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      OCR_LANGUAGES: ${OCR_LANGUAGES:-nld+eng}
+      ENABLE_LLM_DOC_PARSER: ${ENABLE_LLM_DOC_PARSER:-false}
+    volumes:
+      - app_data:/data # database and uploads
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  app_data:

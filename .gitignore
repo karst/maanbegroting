@@ -1,0 +1,30 @@
+# Personal data: never commit
+*.db
+*.db-*
+*.sqlite*
+/data/
+/uploads/
+/imports/
+/exports/
+.env
+.env.*
+!.env.example
+docker-compose.override.yml
+/secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+.ruff_cache/

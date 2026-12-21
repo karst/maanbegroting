@@ -1,0 +1,332 @@
+"""Finds money that only moved between the user's own accounts.
+
+Three stages, most specific first: credit card settlements, PayPal, own accounts.
+A confirmed link sets `is_internal_transfer` on the movement itself, so it drops out
+of the budget. The purchases it paid for (role `covered`) keep counting as spending.
+
+When the evidence is thin the link is only `suggested` and nothing leaves the budget:
+counting something twice is visible to the user, silently hiding spending is not.
+"""
+
+import re
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+from datetime import timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from backend.enums import AccountType, LinkRole, LinkStatus, Origin, TransferKind
+from backend.models import Account, Transaction, TransferLink, TransferLinkMember
+
+MATCH_WINDOW = timedelta(days=4)
+STATEMENT_MAX_SPAN = timedelta(days=35)
+STATEMENT_MAX_AGE = timedelta(days=75)
+
+BANK_TYPES = {AccountType.PERSONAL, AccountType.JOINT}
+OWN_TYPES = BANK_TYPES | {AccountType.SAVINGS}
+
+_PAYPAL_FUNDING = re.compile(
+    r"bankstorting|storting|opwaardering|bank deposit|general card deposit|funding", re.I
+)
+_PAYPAL_WITHDRAWAL = re.compile(r"opname|withdraw|overboeking naar bank|transfer to bank", re.I)
+
+
+@dataclass
+class Proposal:
+    kind: TransferKind
+    status: LinkStatus
+    roles: dict[Transaction, LinkRole] = field(default_factory=dict)
+    # Needed when the other side has no transaction to point at.
+    other_account: Account | None = None
+
+
+def run_matcher(session: Session) -> list[TransferLink]:
+    """Link everything that is not linked yet. Safe to run after every import."""
+    # Suggestions are recomputed, because new imports can confirm or refute them.
+    for link in session.scalars(
+        select(TransferLink).where(
+            TransferLink.status == LinkStatus.SUGGESTED, TransferLink.origin == Origin.DETECTED
+        )
+    ):
+        session.delete(link)
+    session.flush()
+
+    # A transaction that moved in a confirmed link is done. One the user has unlinked is
+    # left to the user. Covered purchases of a rejected link are free to match again.
+    taken: set[int] = set()
+    for member, status in session.execute(
+        select(TransferLinkMember, TransferLink.status).join(TransferLinkMember.link)
+    ):
+        if member.role != LinkRole.COVERED or status != LinkStatus.REJECTED:
+            taken.add(member.transaction_id)
+
+    accounts = session.scalars(select(Account)).all()
+    transactions = session.scalars(
+        select(Transaction).order_by(Transaction.booked_on, Transaction.id)
+    ).all()
+    free = [t for t in transactions if t.id not in taken]
+    links = [_store(session, p, Origin.DETECTED) for p in find_proposals(free, accounts)]
+    session.flush()
+    return links
+
+
+def find_proposals(
+    transactions: Iterable[Transaction], accounts: Iterable[Account]
+) -> list[Proposal]:
+    """Pure matching logic; nothing is stored."""
+    matcher = _Matcher(list(transactions), list(accounts))
+    matcher.match_credit_cards()
+    matcher.match_paypal()
+    matcher.match_own_accounts()
+    return matcher.proposals
+
+
+def unlink(session: Session, link: TransferLink) -> None:
+    """Undo a link. It is kept as rejected so the matcher does not bring it back."""
+    if link.status == LinkStatus.CONFIRMED:
+        for member in link.members:
+            if member.role != LinkRole.COVERED:
+                member.transaction.is_internal_transfer = False
+                member.transaction.transfer_account_id = None
+    link.status = LinkStatus.REJECTED
+    session.flush()
+
+
+def link_manually(
+    session: Session, kind: TransferKind, roles: Mapping[Transaction, LinkRole]
+) -> TransferLink:
+    if all(role == LinkRole.COVERED for role in roles.values()):
+        raise ValueError("a link needs an outgoing or incoming transaction")
+    already = session.scalars(
+        select(TransferLinkMember)
+        .join(TransferLinkMember.link)
+        .where(
+            TransferLinkMember.transaction_id.in_([t.id for t in roles]),
+            TransferLink.status == LinkStatus.CONFIRMED,
+        )
+    ).first()
+    if already:
+        raise ValueError(f"transaction {already.transaction_id} is already linked")
+    link = _store(session, Proposal(kind, LinkStatus.CONFIRMED, dict(roles)), Origin.MANUAL)
+    session.flush()
+    return link
+
+
+def _store(session: Session, proposal: Proposal, origin: Origin) -> TransferLink:
+    other = proposal.other_account
+    link = TransferLink(
+        kind=proposal.kind,
+        status=proposal.status,
+        origin=origin,
+        transfer_account_id=other.id if other else None,
+        members=[
+            TransferLinkMember(transaction=t, role=role) for t, role in proposal.roles.items()
+        ],
+    )
+    session.add(link)
+    if proposal.status == LinkStatus.CONFIRMED:
+        by_role = {role: t for t, role in proposal.roles.items()}
+        opposite = {LinkRole.OUTGOING: LinkRole.INCOMING, LinkRole.INCOMING: LinkRole.OUTGOING}
+        for transaction, role in proposal.roles.items():
+            if role == LinkRole.COVERED:
+                continue
+            transaction.is_internal_transfer = True
+            counterpart = by_role.get(opposite[role])
+            transaction.transfer_account_id = (
+                counterpart.account_id if counterpart else link.transfer_account_id
+            )
+    return link
+
+
+def _clean_iban(iban: str | None) -> str:
+    return re.sub(r"\s", "", iban or "").upper()
+
+
+def _text(transaction: Transaction) -> str:
+    return f"{transaction.counterparty_name} {transaction.description}"
+
+
+class _Matcher:
+    def __init__(self, transactions: list[Transaction], accounts: list[Account]):
+        self.proposals: list[Proposal] = []
+        self._used: set[int] = set()
+        self._transactions = transactions
+        self._account = {a.id: a for a in accounts}
+        self._by_iban = {_clean_iban(a.iban): a for a in accounts if a.iban}
+        # Whole words only: the alias "ICS" must not match "Basics".
+        self._aliases = [
+            (re.compile(rf"(?<!\w){re.escape(alias.strip())}(?!\w)", re.I), account)
+            for account in accounts
+            for alias in account.match_aliases
+            if alias.strip()
+        ]
+
+    # --- Stages ---
+
+    def match_credit_cards(self) -> None:
+        settlements = [
+            (t, card)
+            for t in self._free(BANK_TYPES, sign=-1)
+            if (card := self._named_account(t)) and card.account_type == AccountType.CREDIT_CARD
+        ]
+        payments = self._pair_up(
+            [t for t, _ in settlements],
+            self._free({AccountType.CREDIT_CARD}, sign=1),
+            lambda debit, credit: self._named_account(debit).id == credit.account_id,
+        )
+        self._used.update(credit.id for credit in payments.values())
+
+        for debit, card in settlements:
+            roles = {debit: LinkRole.OUTGOING}
+            if credit := payments.get(debit):
+                roles[credit] = LinkRole.INCOMING
+            expenses = self._statement(debit, card)
+            roles.update(dict.fromkeys(expenses, LinkRole.COVERED))
+            status = LinkStatus.CONFIRMED if expenses else LinkStatus.SUGGESTED
+            self._propose(Proposal(TransferKind.CREDIT_CARD, status, roles, card))
+
+    def match_paypal(self) -> None:
+        paypal = self._free({AccountType.PAYPAL})
+        funding = [t for t in paypal if t.amount_cents > 0 and _PAYPAL_FUNDING.search(_text(t))]
+        withdrawals = [
+            t for t in paypal if t.amount_cents < 0 and _PAYPAL_WITHDRAWAL.search(_text(t))
+        ]
+        purchases = [t for t in paypal if t.amount_cents < 0 and t not in withdrawals]
+
+        def mentions_paypal(transaction: Transaction) -> bool:
+            return "paypal" in _text(transaction).casefold()
+
+        debits = [t for t in self._free(BANK_TYPES, sign=-1) if mentions_paypal(t)]
+        funded = self._pair_up(debits, funding)
+        bought = self._pair_up(debits, purchases)
+        for debit in debits:
+            if debit not in funded and debit not in bought:
+                continue  # PayPal side not imported: keep counting the bank debit
+            roles = {debit: LinkRole.OUTGOING}
+            if debit in funded:
+                roles[funded[debit]] = LinkRole.INCOMING
+            if debit in bought:
+                roles[bought[debit]] = LinkRole.COVERED
+            wallet = self._account[(funded.get(debit) or bought[debit]).account_id]
+            self._propose(Proposal(TransferKind.PAYPAL, LinkStatus.CONFIRMED, roles, wallet))
+
+        credits = [t for t in self._free(BANK_TYPES, sign=1) if mentions_paypal(t)]
+        for withdrawal, credit in self._pair_up(withdrawals, credits).items():
+            roles = {withdrawal: LinkRole.OUTGOING, credit: LinkRole.INCOMING}
+            self._propose(Proposal(TransferKind.PAYPAL, LinkStatus.CONFIRMED, roles))
+
+    def match_own_accounts(self) -> None:
+        def other_side(transaction: Transaction) -> Account | None:
+            named = self._named_account(transaction)
+            is_own = named and named.account_type in OWN_TYPES
+            return named if is_own and named.id != transaction.account_id else None
+
+        def proven(debit: Transaction, credit: Transaction) -> bool:
+            to, origin = other_side(debit), other_side(credit)
+            if to and to.id != credit.account_id or origin and origin.id != debit.account_id:
+                return False
+            return bool(to or origin) and debit.account_id != credit.account_id
+
+        def plausible(debit: Transaction, credit: Transaction) -> bool:
+            unnamed = not any(
+                t.counterparty_iban or self._named_account(t) for t in (debit, credit)
+            )
+            return unnamed and debit.account_id != credit.account_id
+
+        def link_pairs(status: LinkStatus, compatible) -> None:
+            pairs = self._pair_up(
+                self._free(OWN_TYPES, sign=-1), self._free(OWN_TYPES, sign=1), compatible
+            )
+            for debit, credit in pairs.items():
+                roles = {debit: LinkRole.OUTGOING, credit: LinkRole.INCOMING}
+                self._propose(Proposal(TransferKind.OWN_ACCOUNTS, status, roles))
+
+        link_pairs(LinkStatus.CONFIRMED, proven)
+
+        # Named, but the other side has no transaction: a shadow-ledger savings account,
+        # or an account that has not been imported yet.
+        for transaction in self._free(OWN_TYPES):
+            if account := other_side(transaction):
+                role = LinkRole.OUTGOING if transaction.amount_cents < 0 else LinkRole.INCOMING
+                self._propose(
+                    Proposal(
+                        TransferKind.OWN_ACCOUNTS,
+                        LinkStatus.CONFIRMED,
+                        {transaction: role},
+                        account,
+                    )
+                )
+
+        link_pairs(LinkStatus.SUGGESTED, plausible)
+
+    # --- Helpers ---
+
+    def _propose(self, proposal: Proposal) -> None:
+        self.proposals.append(proposal)
+        self._used.update(t.id for t in proposal.roles)
+
+    def _free(self, types: set[AccountType], sign: int = 0) -> list[Transaction]:
+        return [
+            t
+            for t in self._transactions
+            if t.id not in self._used
+            and self._account[t.account_id].account_type in types
+            and (t.amount_cents * sign > 0 if sign else t.amount_cents != 0)
+        ]
+
+    def _named_account(self, transaction: Transaction) -> Account | None:
+        """The own account a transaction refers to by IBAN or alias."""
+        if iban := _clean_iban(transaction.counterparty_iban):
+            if account := self._by_iban.get(iban):
+                return account
+        text = _text(transaction)
+        return next((account for alias, account in self._aliases if alias.search(text)), None)
+
+    @staticmethod
+    def _pair_up(
+        left: list[Transaction],
+        right: list[Transaction],
+        compatible: Callable[[Transaction, Transaction], bool] = lambda a, b: True,
+    ) -> dict[Transaction, Transaction]:
+        """Pair equal absolute amounts within the window, closest dates first."""
+        by_amount = defaultdict(list)
+        for candidate in right:
+            by_amount[abs(candidate.amount_cents)].append(candidate)
+        options = [
+            (abs(a.booked_on - b.booked_on), a.id, b.id, a, b)
+            for a in left
+            for b in by_amount[abs(a.amount_cents)]
+            if abs(a.booked_on - b.booked_on) <= MATCH_WINDOW and compatible(a, b)
+        ]
+        pairs: dict[Transaction, Transaction] = {}
+        paired_right: set[int] = set()
+        for *_, a, b in sorted(options, key=lambda option: option[:3]):
+            if a not in pairs and b.id not in paired_right:
+                pairs[a] = b
+                paired_right.add(b.id)
+        return pairs
+
+    def _statement(self, debit: Transaction, card: Account) -> list[Transaction]:
+        """The consecutive card transactions that add up to exactly this settlement.
+
+        If several runs fit, the oldest wins, because statements are settled in order.
+        """
+        expenses = [
+            t
+            for t in self._free({AccountType.CREDIT_CARD})
+            if t.account_id == card.id
+            and debit.booked_on - STATEMENT_MAX_AGE <= t.booked_on <= debit.booked_on
+        ]
+        for start, first in enumerate(expenses):
+            total, best = 0, []
+            for end in range(start, len(expenses)):
+                if expenses[end].booked_on - first.booked_on > STATEMENT_MAX_SPAN:
+                    break
+                total += expenses[end].amount_cents
+                if total == debit.amount_cents:
+                    best = expenses[start : end + 1]
+            if best:
+                return best
+        return []
