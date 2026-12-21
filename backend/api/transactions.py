@@ -150,6 +150,7 @@ def list_transactions(
     category_id: int | None = Query(default=None, ge=1, le=2**63 - 1),
     uncategorized: bool = False,
     is_internal_transfer: bool | None = None,
+    amount_cents: int | None = Query(default=None, ge=-(10**12), le=10**12),
     search: str | None = Query(default=None, max_length=100),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0, le=10**9),
@@ -169,6 +170,8 @@ def list_transactions(
         query = query.where(Transaction.category_id.is_(None))
     if is_internal_transfer is not None:
         query = query.where(Transaction.is_internal_transfer.is_(is_internal_transfer))
+    if amount_cents is not None:
+        query = query.where(Transaction.amount_cents == amount_cents)
     if search:
         columns = (Transaction.counterparty_name, Transaction.description, Transaction.user_note)
         query = query.where(or_(*(c.icontains(search, autoescape=True) for c in columns)))

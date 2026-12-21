@@ -1,3 +1,10 @@
+FROM --platform=$BUILDPLATFORM node:22-slim AS website
+WORKDIR /website
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend .
+RUN npm run build
+
 FROM python:3.13-slim
 
 RUN apt-get update \
@@ -8,6 +15,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend backend
+COPY --from=website /website/dist frontend/dist
 
 RUN useradd --system --uid 10001 app && install -d -o app -g app /data
 USER app

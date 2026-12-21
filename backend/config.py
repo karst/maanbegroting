@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     )
 
     data_dir: Path = Path("data")
+    frontend_dir: Path = Path(__file__).parents[1] / "frontend" / "dist"
     app_secret_key: SecretStr | None = None
     # Address in the browser, e.g. https://budget.example.nl
     public_base_url: str = "http://localhost:8746"

@@ -31,6 +31,7 @@ def settings(tmp_path):
     return Settings(
         _env_file=None,
         data_dir=tmp_path / "data",
+        frontend_dir=tmp_path / "no-website",
         app_secret_key="test-only-secret-key-of-enough-length",
         public_base_url="https://budget.test",
     )

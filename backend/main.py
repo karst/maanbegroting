@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from backend.api import accounts, auth, bank, budget, documents, transactions
 from backend.api.deps import require_user
+from backend.api.website import add_website
 from backend.config import Settings
 from backend.database import create_db_engine, migrate, wipe
 from backend.models import Account, BankConnection
@@ -164,6 +165,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def unknown(path: str) -> None:
         raise HTTPException(404, "not_found")
 
+    add_website(app, settings.frontend_dir)
     return app
 
 

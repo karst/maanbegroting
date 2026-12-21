@@ -138,10 +138,10 @@ def briefing(
                 "category_id": category.id,
                 "key": category.key,
                 "custom_name": category.custom_name,
-                "budget_cents": category.monthly_budget_cents,
+                "budget_cents": (budget := _budget_in(category, scope)),
                 "actual_cents": sign * totals.by_category.get(category.id, 0),
                 "average_cents": round(sign * before.by_category.get(category.id, 0) / 3),
-                "pace_cents": category.monthly_budget_cents * elapsed // days,
+                "pace_cents": budget * elapsed // days,
             }
             for category in group.categories
             if not category.is_archived or category.id in totals.by_category
@@ -178,6 +178,10 @@ def briefing(
         },
         "payslip": _payslip_check(session, period),
     }
+
+
+def _budget_in(category: Category, scope: BudgetScope | None) -> int:
+    return category.monthly_budget_cents if scope in (None, category.budget_scope) else 0
 
 
 def _budget_total(session: Session, kind: GroupKind) -> int:
@@ -258,6 +262,39 @@ def safe_to_spend(session: Session, today: date) -> dict[str, int]:
         "days_left": days_left,
         "per_day_cents": max(free, 0) // days_left,
     }
+
+
+def month_calendar(session: Session, today: date) -> list[dict[str, Any]]:
+    """Every day of this month: what was spent, and which charges are still expected."""
+    start = today.replace(day=1)
+    end = _last_day(start)
+    spent: dict[date, int] = defaultdict(int)
+    for t in _transactions(session, start, end):
+        if t.amount_cents < 0:
+            spent[t.booked_on] -= t.amount_cents
+    expected: dict[date, list[dict[str, Any]]] = defaultdict(list)
+    for s in _active_subscriptions(session):
+        if s.next_expected_on:
+            expected[s.next_expected_on].append({"name": s.name, "amount_cents": s.amount_cents})
+    days = (start + timedelta(days=n) for n in range(end.day))
+    return [{"date": d, "spent_cents": spent[d], "expected": expected[d]} for d in days]
+
+
+def trend(session: Session, period: str, months: int = 6) -> list[dict[str, Any]]:
+    last = parse_period(period)
+    kinds = _kinds(session)
+    result = []
+    for offset in range(1 - months, 1):
+        month = _shift(last, offset)
+        totals = _Totals(_transactions(session, month, _last_day(month)), kinds)
+        result.append(
+            {
+                "period": f"{month:%Y-%m}",
+                "income_cents": totals.income,
+                "expense_cents": totals.expense,
+            }
+        )
+    return result
 
 
 # --- Subscription radar -----------------------------------------------------

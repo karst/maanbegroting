@@ -1,0 +1,238 @@
+/** What the API returns. Keys such as essentiality are translated on screen. */
+
+export const ESSENTIALITY = ["essential", "flexible", "discretionary"] as const;
+export type Essentiality = (typeof ESSENTIALITY)[number] | "unknown";
+export const ACCOUNT_TYPES = ["joint", "personal", "savings", "credit_card", "paypal"] as const;
+export type AccountType = (typeof ACCOUNT_TYPES)[number];
+export type Scope = "solo" | "shared" | "savings";
+export const CADENCES = ["monthly", "quarterly", "yearly"] as const;
+export type Cadence = (typeof CADENCES)[number];
+export const TAGS = ["must_have", "good_to_have", "unnecessary", "paused"] as const;
+export type Tag = (typeof TAGS)[number];
+export const SUB_CATEGORIES = [
+  "fresh_produce",
+  "dairy",
+  "meat_veg",
+  "drinks_snacks",
+  "household",
+  "deposit",
+] as const;
+
+export interface Status {
+  is_initialized: boolean;
+  is_authenticated: boolean;
+  reset_allowed: boolean;
+}
+
+export interface Account {
+  id: number;
+  name: string;
+  account_type: AccountType;
+  budget_scope: Scope;
+  tracking_mode: "psd2" | "shadow_ledger" | "csv_only";
+  iban: string | null;
+  match_aliases: string[];
+  opening_balance_cents: number;
+  last_reconciled_at: string | null;
+  bank_connection_id: number | null;
+  is_archived: boolean;
+  balance_cents: number;
+}
+
+export interface Transaction {
+  id: number;
+  account_id: number;
+  booked_on: string;
+  amount_cents: number;
+  counterparty_name: string;
+  counterparty_iban: string | null;
+  description: string;
+  category_id: number | null;
+  category_key: string | null;
+  category_name: string | null;
+  subscription_id: number | null;
+  essentiality: Essentiality;
+  user_note: string | null;
+  is_internal_transfer: boolean;
+  transfer_account_id: number | null;
+  documents: ("receipt" | "payslip" | "invoice" | "other")[];
+}
+
+export interface TransactionPage {
+  total: number;
+  items: Transaction[];
+}
+
+export interface TransferLink {
+  id: number;
+  kind: "own_accounts" | "paypal" | "credit_card";
+  status: "suggested" | "confirmed" | "rejected";
+  members: { role: "outgoing" | "incoming" | "covered"; transaction: Transaction }[];
+}
+
+export interface Category {
+  id: number;
+  group_id: number;
+  key: string | null;
+  custom_name: string | null;
+  monthly_budget_cents: number;
+  budget_scope: Scope;
+  is_archived: boolean;
+}
+
+export interface CategoryGroup {
+  id: number;
+  key: string;
+  kind: "income" | "expense" | "saving";
+  categories: Category[];
+}
+
+export interface BriefingLine {
+  category_id: number;
+  key: string | null;
+  custom_name: string | null;
+  budget_cents: number;
+  actual_cents: number;
+  average_cents: number;
+  pace_cents: number;
+}
+
+export interface BriefingGroup {
+  key: string;
+  kind: CategoryGroup["kind"];
+  budget_cents: number;
+  actual_cents: number;
+  average_cents: number;
+  categories: BriefingLine[];
+}
+
+export interface Briefing {
+  period: string;
+  groups: BriefingGroup[];
+  uncategorized_cents: number;
+  net: {
+    income_cents: number;
+    expense_cents: number;
+    result_cents: number;
+    result_percent: number | null;
+  };
+  saved_cents: number;
+  essentiality: Record<Essentiality, { cents: number; percent: number }>;
+  payslip: {
+    net_cents: number;
+    received_cents: number;
+    difference_cents: number;
+    budgeted_income_cents: number;
+  } | null;
+}
+
+export interface TrendMonth {
+  period: string;
+  income_cents: number;
+  expense_cents: number;
+}
+
+export interface CalendarDay {
+  date: string;
+  spent_cents: number;
+  expected: { name: string; amount_cents: number }[];
+}
+
+export interface Dashboard {
+  today: string;
+  safe_to_spend: {
+    income_cents: number;
+    spent_cents: number;
+    upcoming_cents: number;
+    still_to_save_cents: number;
+    free_cents: number;
+    days_left: number;
+    per_day_cents: number;
+  };
+  radar: {
+    price_increases: {
+      subscription_id: number;
+      name: string;
+      previous_amount_cents: number;
+      amount_cents: number;
+    }[];
+    overdue: { subscription_id: number; name: string; expected_on: string }[];
+    sinking_funds: {
+      subscription_id: number;
+      name: string;
+      amount_cents: number;
+      next_expected_on: string | null;
+      monthly_cents: number;
+    }[];
+  };
+  month: CalendarDay[];
+}
+
+export interface Inbox {
+  transactions: {
+    reason: "unusual_amount" | "new_counterparty" | "unlabelled";
+    transaction: Transaction;
+  }[];
+  discovered_subscriptions: number;
+  suggested_transfers: number;
+}
+
+export interface Subscription {
+  id: number;
+  name: string;
+  amount_cents: number;
+  previous_amount_cents: number | null;
+  cadence: Cadence;
+  tag: Tag | null;
+  review_status: "discovered" | "accepted" | "dismissed";
+  price_if_reenabled_cents: number | null;
+  category_id: number | null;
+  last_seen_on: string | null;
+  next_expected_on: string | null;
+}
+
+export interface BankStatus {
+  is_configured: boolean;
+  redirect_url: string;
+  connections: {
+    id: number;
+    bank_name: string;
+    status: "active" | "expired";
+    days_left: number | null;
+    last_synced_at: string | null;
+    last_error: string | null;
+    account_ids: number[];
+  }[];
+}
+
+export interface ReceiptItem {
+  item_name: string;
+  quantity: number;
+  line_total_cents: number;
+  discount_cents: number;
+  sub_category: (typeof SUB_CATEGORIES)[number] | null;
+}
+
+export interface PayslipFields {
+  gross_cents: number | null;
+  net_cents: number | null;
+  period_month: string | null;
+  hours_worked: number | null;
+  holiday_pay_accrued_cents: number | null;
+  reimbursements_cents: number | null;
+}
+
+export interface DocumentData {
+  id: number;
+  doc_type: "receipt" | "payslip";
+  parse_status: "pending" | "needs_review" | "confirmed" | "failed";
+  has_file: boolean;
+  fields: Partial<PayslipFields>;
+  items: ReceiptItem[];
+  difference_cents: number | null;
+}
+
+export interface Proposal {
+  months_used: number;
+  categories: { category_id: number; key: string | null; proposed_cents: number }[];
+}

@@ -224,7 +224,14 @@ def get_dashboard(db: Db, today: Today) -> dict[str, Any]:
         "today": today,
         "safe_to_spend": insights.safe_to_spend(db, today),
         "radar": insights.subscription_radar(db, today),
+        "month": insights.month_calendar(db, today),
     }
+
+
+@router.get("/trend")
+def get_trend(db: Db, period: Period) -> list[dict[str, Any]]:
+    """Income and spending of the six months up to and including `period`."""
+    return insights.trend(db, period)
 
 
 @router.get("/inbox")

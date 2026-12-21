@@ -1,5 +1,6 @@
 import time
 from datetime import UTC, datetime, timedelta
+from xml.etree import ElementTree
 
 import pyotp
 import pytest
@@ -32,13 +33,15 @@ def test_status_tells_the_frontend_which_screen_to_show(anonymous):
     assert anonymous.get("/api/auth/status").json() == {
         "is_initialized": False,
         "is_authenticated": False,
+        "reset_allowed": True,
     }
 
 
 def test_setup_is_not_finished_until_the_2fa_code_is_right(anonymous):
     started = anonymous.post("/api/auth/setup", json={"password": PASSWORD}).json()
     assert started["totp_secret"] in started["otpauth_uri"]
-    assert "<svg" in started["qr_svg"]
+    # As a stand-alone image; browsers refuse an SVG without its namespace.
+    assert ElementTree.fromstring(started["qr_svg"]).tag == "{http://www.w3.org/2000/svg}svg"
     wrong = "000000" if pyotp.TOTP(started["totp_secret"]).now() != "000000" else "111111"
     response = anonymous.post(
         "/api/auth/setup/confirm", json={"setup_token": started["setup_token"], "code": wrong}
@@ -213,3 +216,4 @@ def test_reset_can_be_switched_off(settings):
     with TestClient(create_app(settings), base_url="https://budget.test") as client:
         body = {"confirmation": "RESET", "acknowledged": True}
         assert client.post("/api/auth/reset", json=body).status_code == 403
+        assert client.get("/api/auth/status").json()["reset_allowed"] is False

@@ -1,5 +1,6 @@
 """First-run setup, login with 2FA, and the destructive reset."""
 
+import io
 import json
 import threading
 from datetime import UTC, datetime, timedelta
@@ -89,9 +90,15 @@ def _is_initialized(db: Session) -> bool:
 
 @router.get("/status")
 def status(
-    db: Db, session: Annotated[AuthSession | None, Depends(current_session)]
+    db: Db,
+    settings: AppSettings,
+    session: Annotated[AuthSession | None, Depends(current_session)],
 ) -> dict[str, bool]:
-    return {"is_initialized": _is_initialized(db), "is_authenticated": session is not None}
+    return {
+        "is_initialized": _is_initialized(db),
+        "is_authenticated": session is not None,
+        "reset_allowed": settings.allow_reset,
+    }
 
 
 @router.post("/setup")
@@ -110,8 +117,14 @@ def start_setup(body: SetupStart, db: Db, vault: AppVault) -> SetupStarted:
         setup_token=vault.encrypt(json.dumps(state)).decode(),
         totp_secret=secret,
         otpauth_uri=uri,
-        qr_svg=segno.make(uri).svg_inline(scale=5, border=4, light="white"),
+        qr_svg=_qr_svg(uri),
     )
+
+
+def _qr_svg(text: str) -> str:
+    image = io.BytesIO()
+    segno.make(text).save(image, kind="svg", xmldecl=False, scale=5, border=4, light="white")
+    return image.getvalue().decode()
 
 
 @router.post("/setup/confirm")

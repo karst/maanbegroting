@@ -15,7 +15,14 @@ from backend.enums import (
     SubscriptionTag,
 )
 from backend.models import Category, Subscription, TransactionAttachment
-from backend.services.insights import briefing, check_inbox, propose_budget, safe_to_spend
+from backend.services.insights import (
+    briefing,
+    check_inbox,
+    month_calendar,
+    propose_budget,
+    safe_to_spend,
+    trend,
+)
 from backend.tests.factories import account, tx
 
 TODAY = date(2026, 4, 10)
@@ -234,3 +241,41 @@ def test_income_is_rounded_down_so_the_proposal_is_cautious(seeded, acc):
     tx(seeded, acc, "2026-02-27", 100, "start")
     tx(seeded, acc, "2026-03-05", 199900, category=cat(seeded, "salary"))
     assert propose_budget(seeded, TODAY)["categories"][0]["proposed_cents"] == 199500
+
+
+# --- Month calendar, trend and shared budget ---
+
+
+def test_month_calendar_has_every_day_with_spending_and_expected_charges(seeded, acc):
+    tx(seeded, acc, "2026-04-02", -1000)
+    tx(seeded, acc, "2026-04-02", -500)
+    tx(seeded, acc, "2026-04-03", 90000)  # income is not spending
+    tx(seeded, acc, "2026-04-04", -700, is_internal_transfer=True)
+    sub(seeded, "Music", 999, "2026-04-20")
+    sub(seeded, "Late", 100, "2026-04-05")  # expected before today, not seen yet
+    days = month_calendar(seeded, TODAY)
+    assert len(days) == 30
+    assert days[1] == {"date": date(2026, 4, 2), "spent_cents": 1500, "expected": []}
+    assert days[2]["spent_cents"] == days[3]["spent_cents"] == 0
+    assert days[19]["expected"] == [{"name": "Music", "amount_cents": 999}]
+    assert days[4]["expected"] == [{"name": "Late", "amount_cents": 100}]
+
+
+def test_trend_lists_months_oldest_first_without_transfers(seeded, acc):
+    tx(seeded, acc, "2026-02-10", -1000)
+    tx(seeded, acc, "2026-04-01", 5000)
+    tx(seeded, acc, "2026-04-01", -300, is_internal_transfer=True)
+    assert trend(seeded, "2026-04", months=3) == [
+        {"period": "2026-02", "income_cents": 0, "expense_cents": 1000},
+        {"period": "2026-03", "income_cents": 0, "expense_cents": 0},
+        {"period": "2026-04", "income_cents": 5000, "expense_cents": 0},
+    ]
+
+
+def test_shared_view_only_shows_the_shared_part_of_the_budget(seeded, acc):
+    cat(seeded, "groceries", 40000).budget_scope = BudgetScope.SHARED
+    cat(seeded, "hobbies", 5000)
+    seeded.flush()
+    report = briefing(seeded, "2026-04", TODAY, BudgetScope.SHARED)
+    assert line(report, "groceries")["budget_cents"] == 40000
+    assert line(report, "hobbies")["budget_cents"] == 0

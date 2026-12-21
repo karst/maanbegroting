@@ -4,8 +4,8 @@ Self-hosted personal finance app: bank transactions, automatic categories and su
 detection, receipts and payslips, a monthly budget, and a Home Assistant integration.
 Dutch and English.
 
-> **Status: step 2.** Login, API, imports, insights and the bank connection work. There is no
-> user interface yet, and the Home Assistant integration is a placeholder.
+> **Status: step 3.** The app is usable. Importing your own budget file, the Home Assistant
+> integration and the energy forecast are still to come.
 
 ## Run
 
@@ -20,6 +20,10 @@ sed -i "s|^APP_SECRET_KEY=$|APP_SECRET_KEY=$(openssl rand -hex 32)|" .env
 docker compose up -d
 curl http://127.0.0.1:8746/healthz
 ```
+
+Then open the address in your browser and choose a password. Browsers only keep the login over
+HTTPS or on `localhost`, so from another device you need an HTTPS reverse proxy, or a tunnel:
+`ssh -L 8746:127.0.0.1:8746 you@server` and then <http://localhost:8746>.
 
 Update with `docker compose pull && docker compose up -d`. Your data is in the `app_data`
 volume and is kept.
@@ -55,6 +59,15 @@ export APP_SECRET_KEY=$(openssl rand -hex 32)
 uvicorn backend.main:create_app --factory --reload
 ```
 
+The website, in a second terminal (Node 22). It passes `/api` on to the server above:
+
+```sh
+cd frontend
+npm ci
+npm test
+npm run dev
+```
+
 To run your own changes in Docker, create a `docker-compose.override.yml` with
 `services: {app: {build: .}}` and use `docker compose up -d --build`.
 
@@ -76,7 +89,7 @@ check the file it writes.
 | `backend/api/` | Endpoints; everything but the login needs a session |
 | `backend/providers/` | Bank connection behind one `BankProvider` interface |
 | `backend/migrations/` | Database versions, applied at startup |
-| `frontend/` | React app, for now only the translations |
+| `frontend/` | React app; texts are in `src/locales` |
 | `custom_components/budget_sync/` | Home Assistant integration, placeholder |
 
 ## Privacy

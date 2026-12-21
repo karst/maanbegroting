@@ -103,3 +103,40 @@ def test_bank_key_that_cannot_be_read_is_a_clear_error(settings, tmp_path):
     settings.enable_banking_key_file = tmp_path / "missing.pem"
     with pytest.raises(RuntimeError, match="ENABLE_BANKING_APP_ID"):
         create_app(settings)
+
+
+@pytest.fixture
+def website(settings, tmp_path):
+    folder = tmp_path / "dist"
+    (folder / "assets").mkdir(parents=True)
+    (folder / "index.html").write_text("<title>app</title>")
+    (folder / "assets" / "app-123.js").write_text("js")
+    (tmp_path / "secret.txt").write_text("secret")
+    settings.frontend_dir = folder
+    with TestClient(create_app(settings), base_url="https://budget.test") as client:
+        yield client
+
+
+@pytest.mark.parametrize("path", ["/", "/transactions", "/?bank=connected"])
+def test_pages_of_the_app_all_load_the_same_document(website, path):
+    response = website.get(path)
+    assert "<title>app</title>" in response.text
+    assert response.headers["cache-control"] == "no-cache"
+
+
+def test_built_files_are_cached_for_long_and_missing_ones_are_404(website):
+    found = website.get("/assets/app-123.js")
+    assert (found.text, "immutable" in found.headers["cache-control"]) == ("js", True)
+    assert website.get("/assets/old.js").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "path", ["/../secret.txt", "/%2e%2e/secret.txt", "/assets/..%2f..%2fsecret.txt"]
+)
+def test_files_outside_the_website_are_not_served(website, path):
+    assert "secret" not in website.get(path).text
+
+
+def test_website_does_not_swallow_api_errors(website):
+    assert website.get("/api/nothing").status_code == 401
+    assert website.get("/healthz").json() == {"status": "ok"}

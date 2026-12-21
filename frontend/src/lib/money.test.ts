@@ -1,0 +1,33 @@
+import { expect, test } from "vitest";
+import { centsToInput, formatCents, parseCents } from "./money";
+
+test.each([
+  ["12,34", 1234],
+  ["12.34", 1234],
+  ["1.234,56", 123456],
+  ["1,234.56", 123456],
+  ["€ 5", 500],
+  ["0,1", 10],
+  ["1.234", 123400],
+  ["19,99", 1999],
+  ["-3,50", -350],
+])("reads %s as %i cents", (text, cents) => {
+  expect(parseCents(text)).toBe(cents);
+});
+
+test.each(["", "abc", "1,2,3", "12,345,6", "1e5"])("refuses %s", (text) => {
+  expect(parseCents(text)).toBeNull();
+});
+
+test("what is put in an input reads back as the same amount", () => {
+  for (const cents of [0, 5, 1999, 123456789, -350]) {
+    expect(parseCents(centsToInput(cents, "nl"))).toBe(cents);
+    expect(parseCents(centsToInput(cents, "en"))).toBe(cents);
+  }
+});
+
+test("shows euros the Dutch and the English way", () => {
+  expect(formatCents(123456, "nl").replace(/\s/g, " ")).toBe("€ 1.234,56");
+  expect(formatCents(123456, "en")).toBe("€1,234.56");
+  expect(formatCents(123456, "en", { whole: true })).toBe("€1,235");
+});

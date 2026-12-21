@@ -115,6 +115,7 @@ def test_transaction_filters_and_paging(client, db, acc):
     assert amounts("account_type=joint") == [-300]
     assert amounts("search=bakk") == [-300, -100]
     assert amounts("search=100%25") == [-200]
+    assert amounts("amount_cents=-300") == [-300]
     page = ok(client.get("/api/transactions?limit=2&offset=2"))
     assert (page["total"], len(page["items"])) == (3, 1)
 
@@ -308,7 +309,8 @@ def test_briefing_refuses_a_bad_period(client, period):
 
 def test_dashboard_answers(client):
     result = ok(client.get("/api/dashboard"))
-    assert {"safe_to_spend", "radar"} <= set(result)
+    assert {"safe_to_spend", "radar", "month"} <= set(result)
+    assert len(ok(client.get("/api/trend?period=2026-03"))) == 6
 
 
 def test_large_id_does_not_crash(client):

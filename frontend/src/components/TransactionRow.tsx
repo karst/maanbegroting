@@ -1,0 +1,57 @@
+import { ArrowLeftRight, Paperclip, StickyNote } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { useCategoryName } from "../lib/hooks";
+import type { Transaction } from "../lib/types";
+import { Amount } from "./ui";
+
+export function TransactionRow({
+  transaction: tx,
+  onOpen,
+  note,
+}: {
+  transaction: Transaction;
+  onOpen?: () => void;
+  note?: string;
+}) {
+  const { t } = useTranslation();
+  const nameOf = useCategoryName();
+  const detail =
+    note ??
+    (tx.is_internal_transfer
+      ? t("transaction.internal")
+      : nameOf(tx.category_key, tx.category_name));
+  const content = (
+    <>
+      <span className="min-w-0">
+        <span className="block truncate font-medium">
+          {tx.counterparty_name || tx.description || t("transaction.no_name")}
+        </span>
+        <span
+          className={`flex items-center gap-1.5 text-sm ${
+            tx.category_id || tx.is_internal_transfer || note ? "text-ink-3" : "text-warn"
+          }`}
+        >
+          {tx.is_internal_transfer && <ArrowLeftRight size={14} aria-hidden />}
+          <span className="truncate">{detail}</span>
+          {tx.documents.length > 0 && <Paperclip size={14} aria-label={t("transaction.has_document")} />}
+          {tx.user_note && <StickyNote size={14} aria-label={t("transaction.has_note")} />}
+        </span>
+      </span>
+      <Amount
+        cents={tx.amount_cents}
+        sign={tx.amount_cents > 0}
+        className={
+          tx.is_internal_transfer ? "text-ink-3" : tx.amount_cents > 0 ? "font-semibold text-good" : "font-semibold"
+        }
+      />
+    </>
+  );
+  const style = "flex w-full min-h-16 items-center justify-between gap-4 px-5 py-2.5 text-left";
+  return onOpen ? (
+    <button type="button" onClick={onOpen} className={`${style} rounded-[inherit] hover:bg-surface-2`}>
+      {content}
+    </button>
+  ) : (
+    <div className={style}>{content}</div>
+  );
+}
