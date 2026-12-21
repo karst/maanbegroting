@@ -144,3 +144,9 @@ class Utility(StrEnum):
     GAS = "gas"
     WATER = "water"
     SOLAR_EXPORT = "solar_export"
+
+
+class ConnectionStatus(StrEnum):
+    PENDING = "pending"
+    ACTIVE = "active"
+    EXPIRED = "expired"

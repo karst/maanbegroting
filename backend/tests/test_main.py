@@ -1,44 +1,92 @@
 import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from backend.config import Settings
+from backend.database import create_db_engine
 from backend.main import create_app
-from backend.models import Account, Category
+from backend.models import Account, Base, Category
+
+PUBLIC = {
+    "/healthz",
+    "/api/auth/status",
+    "/api/auth/setup",
+    "/api/auth/setup/confirm",
+    "/api/auth/login",
+    "/api/auth/logout",
+    "/api/auth/reset",
+    "/api/bank/callback",
+}
 
 
-def settings(tmp_path, **kwargs):
-    return Settings(_env_file=None, data_dir=tmp_path, **kwargs)
+def api_routes(app):
+    from fastapi.openapi.utils import get_openapi
+
+    paths = get_openapi(title="x", version="x", routes=app.routes)["paths"]
+    return [(method.upper(), path) for path, methods in paths.items() for method in methods]
 
 
-@pytest.fixture
-def client(tmp_path):
-    with TestClient(create_app(settings(tmp_path))) as client:
-        yield client
+def test_every_route_outside_the_login_answers_401(app, anonymous):
+    routes = api_routes(app)
+    assert ("GET", "/api/auth/me") in routes
+    for method, path in routes:
+        if path not in PUBLIC:
+            url = path.replace("{path}", "x")
+            url = url.replace("{doc_type}", "receipt")
+            url = "/".join("1" if part.startswith("{") else part for part in url.split("/"))
+            assert anonymous.request(method, url).status_code == 401, f"{method} {path}"
 
 
-@pytest.mark.parametrize("path", ["/api", "/api/transactions", "/api/briefing?period=2026-01"])
-@pytest.mark.parametrize("method", ["GET", "POST", "DELETE"])
-def test_api_is_locked_until_login_exists(client, method, path):
-    assert client.request(method, path).status_code == 401
+def test_unknown_api_paths_do_not_reveal_that_they_are_unknown(anonymous):
+    assert anonymous.get("/api/nothing/here").status_code == 401
+
+
+def test_unknown_api_path_is_a_404_after_login(client):
+    assert client.get("/api/nothing/here").status_code == 404
 
 
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
-def test_api_documentation_is_not_public(client, path):
-    assert client.get(path).status_code == 404
+def test_api_documentation_is_not_public(anonymous, path):
+    assert anonymous.get(path).status_code == 404
 
 
-def test_health_check_answers_without_login(client):
-    assert client.get("/healthz").status_code == 200
+def test_responses_cannot_be_framed_or_cached(anonymous):
+    headers = anonymous.get("/api/auth/status").headers
+    assert "frame-ancestors 'none'" in headers["content-security-policy"]
+    assert headers["cache-control"] == "no-store"
 
 
-@pytest.mark.parametrize(("flag", "has_accounts"), [(False, False), (True, True)])
-def test_startup_loads_demo_data_only_behind_the_flag(tmp_path, flag, has_accounts):
-    app = create_app(settings(tmp_path, seed_demo_data=flag))
+def test_app_refuses_to_start_without_a_real_secret_key(settings):
+    settings.app_secret_key = None
+    with pytest.raises(RuntimeError, match="APP_SECRET_KEY"):
+        create_app(settings)
+
+
+@pytest.mark.parametrize(("flag", "accounts"), [(False, 0), (True, 5)])
+def test_startup_loads_demo_data_only_behind_the_flag(settings, flag, accounts):
+    settings.seed_demo_data = flag
+    app = create_app(settings)
     for _ in range(2):  # a restart must not fail or duplicate
         with TestClient(app):
             pass
     with TestClient(app), Session(app.state.engine) as session:
         assert session.scalar(select(func.count()).select_from(Category)) > 0
-        assert (session.scalar(select(func.count()).select_from(Account)) == 5) is has_accounts
+        assert session.scalar(select(func.count()).select_from(Account)) == accounts
+
+
+def test_migrations_and_models_describe_the_same_database(app, anonymous):
+    with app.state.engine.connect() as connection:
+        context = MigrationContext.configure(connection)
+        assert compare_metadata(context, Base.metadata) == []
+        assert connection.scalar(text("SELECT count(*) FROM alembic_version")) == 1
+
+
+def test_database_from_before_migrations_is_refused_not_damaged(settings):
+    settings.data_dir.mkdir(parents=True)
+    engine = create_db_engine(settings.database_url)
+    Base.metadata.create_all(engine)
+    engine.dispose()
+    with pytest.raises(RuntimeError, match="older version"), TestClient(create_app(settings)):
+        pass

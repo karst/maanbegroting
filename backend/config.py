@@ -18,9 +18,17 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("data")
     app_secret_key: SecretStr | None = None
+    # Address in the browser, e.g. https://budget.example.nl
+    public_base_url: str = "http://localhost:8080"
+    allow_reset: bool = True
+    session_hours: int = 24
     seed_demo_data: bool = False
     enable_llm_doc_parser: bool = False
     ocr_languages: str = "nld+eng"
+
+    enable_banking_app_id: str | None = None
+    enable_banking_key_file: Path = _DOCKER_SECRETS / "enable_banking.pem"
+    bank_sync_hours: int = 8
 
     @property
     def database_url(self) -> str:

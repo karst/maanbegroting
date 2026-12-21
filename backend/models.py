@@ -206,6 +206,31 @@ class Category(Base):
 # --- Accounts ---------------------------------------------------------------
 
 
+class BankConnection(Base):
+    """One consent at a bank. It expires, after which the user has to renew it."""
+
+    __tablename__ = "bank_connections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(32))
+    bank_name: Mapped[str] = mapped_column(String(120))
+    bank_country: Mapped[str] = mapped_column(String(2))
+    status: Mapped[e.ConnectionStatus] = mapped_column(
+        key_enum(e.ConnectionStatus), default=e.ConnectionStatus.PENDING
+    )
+    # Identifies the user when the bank sends them back; single use.
+    state_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    state_expires_at: Mapped[datetime | None]
+    session_id: Mapped[str | None] = mapped_column(String(255))
+    consent_expires_at: Mapped[datetime | None]
+    last_attempt_at: Mapped[datetime | None]
+    last_synced_at: Mapped[datetime | None]
+    last_error: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    accounts: Mapped[list["Account"]] = relationship(back_populates="bank_connection")
+
+
 class Account(Base):
     __tablename__ = "accounts"
 
@@ -219,10 +244,14 @@ class Account(Base):
     match_aliases: Mapped[list[str]] = mapped_column(default=list)
     currency: Mapped[str] = mapped_column(String(3), default="EUR")
 
-    provider: Mapped[str | None] = mapped_column(String(32))
-    provider_account_id: Mapped[str | None] = mapped_column(String(255))
-    consent_expires_at: Mapped[datetime | None]
+    bank_connection_id: Mapped[int | None] = mapped_column(
+        ForeignKey("bank_connections.id", ondelete="SET NULL"), index=True
+    )
+    # Stable across consents, unlike `provider_uid`, which each new consent replaces.
+    provider_account_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    provider_uid: Mapped[str | None] = mapped_column(String(64))
     last_synced_at: Mapped[datetime | None]
+    bank_balance_cents: Mapped[int | None] = mapped_column(Cents)
 
     opening_balance_cents: Mapped[int] = mapped_column(Cents, default=0)
     # The balance is that of the END of this day; later days are added on top.
@@ -230,6 +259,8 @@ class Account(Base):
     last_reconciled_at: Mapped[date | None]
     is_archived: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    bank_connection: Mapped[BankConnection | None] = relationship(back_populates="accounts")
 
 
 class AccountReconciliation(Base):
@@ -261,7 +292,7 @@ class AccountReconciliation(Base):
 class Transaction(Base):
     __tablename__ = "transactions"
     __table_args__ = (
-        # From the bank API. NULLs do not collide in SQLite.
+        # Hash of the bank API's reference. NULLs do not collide in SQLite.
         UniqueConstraint("account_id", "external_id"),
         # From CSV. The importer must include an occurrence number in the hash, so two
         # genuinely identical purchases on one day both survive.
