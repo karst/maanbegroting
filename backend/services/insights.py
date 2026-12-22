@@ -20,8 +20,6 @@ from backend.enums import (
     Essentiality,
     GroupKind,
     ParseStatus,
-    SubscriptionReview,
-    SubscriptionTag,
 )
 from backend.models import (
     Account,
@@ -31,7 +29,13 @@ from backend.models import (
     Transaction,
     TransactionAttachment,
 )
-from backend.services.income import expected_income
+from backend.services.forecast import (
+    Dismissals,
+    active_subscriptions,
+    dismissed,
+    predictions,
+    subscription_source,
+)
 from backend.services.subscription_detector import RULES, normalize_counterparty
 
 FIXED_GROUPS = {"fixed_costs", "subscriptions"}
@@ -222,28 +226,27 @@ def _payslip_check(session: Session, period: str) -> dict[str, int] | None:
 # --- Safe to spend ----------------------------------------------------------
 
 
-def _active_subscriptions(session: Session) -> list[Subscription]:
-    return [
-        s
-        for s in session.scalars(select(Subscription))
-        if s.review_status != SubscriptionReview.DISMISSED and s.tag != SubscriptionTag.PAUSED
-    ]
-
-
 def safe_to_spend(session: Session, today: date) -> dict[str, Any]:
     start = today.replace(day=1)
     end = _last_day(start)
     totals = _Totals(_transactions(session, start, end), _kinds(session))
-    incoming = expected_income(session, today, end)
+    coming = predictions(session, today, end)
+    incoming = [p for p in coming if p.kind == "income"]
     income = max(
         _budget_total(session, GroupKind.INCOME),
         totals.income + sum(e.amount_cents for e in incoming),
     )
 
     expected: dict[int | None, int] = defaultdict(int)
-    for subscription in _active_subscriptions(session):
-        if subscription.next_expected_on and start <= subscription.next_expected_on <= end:
-            expected[subscription.category_id] += subscription.amount_cents
+    for p in coming:
+        if p.kind == "charge":
+            expected[p.category_id] -= p.amount_cents
+    # What the user has removed does not need to be reserved from the budget either.
+    removed: dict[int | None, int] = defaultdict(int)
+    category_of = {subscription_source(s): s.category_id for s in active_subscriptions(session)}
+    for row in dismissed(session, start, end):
+        if row.source in category_of:
+            removed[category_of[row.source]] -= row.amount_cents
 
     # A fixed cost not paid yet is reserved in full, whether or not it was detected.
     upcoming = 0
@@ -252,7 +255,11 @@ def safe_to_spend(session: Session, today: date) -> dict[str, Any]:
     )
     for category in fixed:
         spent = -totals.by_category.get(category.id, 0)
-        upcoming += max(category.monthly_budget_cents - spent, expected.pop(category.id, 0), 0)
+        upcoming += max(
+            category.monthly_budget_cents - removed[category.id] - spent,
+            expected.pop(category.id, 0),
+            0,
+        )
     upcoming += sum(expected.values())
 
     still_to_save = max(_budget_total(session, GroupKind.SAVING) - _saved(session, start, end), 0)
@@ -282,12 +289,13 @@ def month_calendar(session: Session, today: date) -> list[dict[str, Any]]:
         if t.amount_cents < 0:
             spent[t.booked_on] -= t.amount_cents
     expected: dict[date, list[dict[str, Any]]] = defaultdict(list)
-    for s in _active_subscriptions(session):
-        if s.next_expected_on:
-            expected[s.next_expected_on].append({"name": s.name, "amount_cents": s.amount_cents})
     income: dict[date, list[dict[str, Any]]] = defaultdict(list)
-    for e in expected_income(session, today, end):
-        income[e.on].append({"name": e.name, "amount_cents": e.amount_cents})
+    for p in predictions(session, today, end):
+        item = {"name": p.name, "amount_cents": abs(p.amount_cents)}
+        if p.kind == "income":
+            income[max(p.on, today)].append(item)
+        else:
+            expected[p.on].append(item)
     days = (start + timedelta(days=n) for n in range(end.day))
     return [
         {
@@ -322,7 +330,8 @@ def trend(session: Session, period: str, months: int = 6) -> list[dict[str, Any]
 
 def subscription_radar(session: Session, today: date) -> dict[str, list[dict[str, Any]]]:
     """Price increases, charges that stopped coming, and what to set aside monthly."""
-    active = _active_subscriptions(session)
+    active = active_subscriptions(session)
+    skipped = Dismissals(session)
     return {
         "price_increases": [
             {
@@ -337,7 +346,9 @@ def subscription_radar(session: Session, today: date) -> dict[str, list[dict[str
         "overdue": [
             {"subscription_id": s.id, "name": s.name, "expected_on": s.next_expected_on}
             for s in active
-            if s.next_expected_on and s.next_expected_on + OVERDUE_GRACE < today
+            if s.next_expected_on
+            and s.next_expected_on + OVERDUE_GRACE < today
+            and not skipped.contains(subscription_source(s), s.next_expected_on)
         ],
         "sinking_funds": [
             {
@@ -400,7 +411,7 @@ def propose_budget(session: Session, today: date, max_months: int = 6) -> dict[s
     if not months:
         return {"months_used": 0, "categories": []}
 
-    spread = {s.id: s for s in _active_subscriptions(session) if s.cadence != Cadence.MONTHLY}
+    spread = {s.id: s for s in active_subscriptions(session) if s.cadence != Cadence.MONTHLY}
     totals: dict[int | None, int] = defaultdict(int)
     for t in _transactions(session, _shift(this_month, -months), this_month - timedelta(days=1)):
         if t.subscription_id not in spread:

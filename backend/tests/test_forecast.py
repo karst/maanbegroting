@@ -1,0 +1,122 @@
+from datetime import date
+
+import pytest
+from sqlalchemy import select
+
+from backend.enums import AccountType, Cadence, SubscriptionReview, SubscriptionTag
+from backend.models import Category
+from backend.services.forecast import dismiss, dismissed, predictions, restore
+from backend.services.insights import month_calendar, safe_to_spend, subscription_radar
+from backend.tests.factories import account, tx
+from backend.tests.test_income import WEEKLY, pay
+from backend.tests.test_insights import sub
+
+TODAY = date(2026, 12, 22)
+END = date(2026, 12, 31)
+
+
+@pytest.fixture
+def acc(seeded):
+    return account(seeded)
+
+
+def shown(session, today=TODAY, until=END):
+    return [(p.name, p.on, p.amount_cents) for p in predictions(session, today, until)]
+
+
+def find(session, name, today=TODAY, until=END):
+    return next(p for p in predictions(session, today, until) if p.name == name)
+
+
+def test_income_and_charges_are_listed_together_by_date(seeded, acc):
+    pay(seeded, acc, "Employer", *WEEKLY)
+    sub(seeded, "Music", 1099, "2026-12-28")
+    sub(seeded, "Paused", 500, "2026-12-28", tag=SubscriptionTag.PAUSED)
+    sub(seeded, "Dismissed", 500, "2026-12-28", review_status=SubscriptionReview.DISMISSED)
+    sub(seeded, "January", 500, "2027-01-02")
+    assert shown(seeded) == [
+        ("Employer", date(2026, 12, 23), 50000),
+        ("Music", date(2026, 12, 28), -1099),
+        ("Employer", date(2026, 12, 30), 50000),
+    ]
+
+
+def test_a_charge_that_is_late_this_month_is_marked(seeded, acc):
+    sub(seeded, "Late", 700, "2026-12-15")
+    sub(seeded, "Gone", 700, "2026-11-15")
+    (late,) = predictions(seeded, TODAY, END)
+    assert (late.name, late.on, late.is_late) == ("Late", date(2026, 12, 15), True)
+
+
+def test_predictions_know_their_account(seeded, acc):
+    music = sub(seeded, "Music", 1099, "2026-12-28")
+    other = account(seeded, AccountType.JOINT)
+    tx(seeded, other, "2026-11-28", -1099, "Music", subscription_id=music.id)
+    pay(seeded, acc, "Employer", *WEEKLY)
+    assert find(seeded, "Music").account_id == other.id
+    assert find(seeded, "Employer").account_id == acc.id
+
+
+def test_removing_one_payday_keeps_the_next(seeded, acc):
+    pay(seeded, acc, "Employer", *WEEKLY)
+    dismiss(seeded, find(seeded, "Employer"))
+    assert [on for _, on, _ in shown(seeded)] == [date(2026, 12, 30)]
+    # Still so once the removed payday has passed without pay.
+    assert [on for _, on, _ in shown(seeded, date(2026, 12, 29))] == [date(2026, 12, 30)]
+
+
+def test_removing_a_charge_only_skips_this_month(seeded, acc):
+    sub(seeded, "Music", 1099, "2026-12-28")
+    dismiss(seeded, find(seeded, "Music"))
+    assert shown(seeded) == []
+    january = shown(seeded, date(2027, 1, 3), date(2027, 1, 31))
+    assert january == [("Music", date(2027, 1, 28), -1099)]
+
+
+def test_removing_a_yearly_charge_does_not_bring_it_back_next_month(seeded, acc):
+    sub(seeded, "Yearly", 9900, "2026-12-28", cadence=Cadence.YEARLY)
+    dismiss(seeded, find(seeded, "Yearly"))
+    assert shown(seeded, date(2027, 1, 3), date(2027, 1, 31)) == []
+
+
+def test_a_removed_prediction_can_be_restored(seeded, acc):
+    pay(seeded, acc, "Employer", *WEEKLY)
+    before = shown(seeded)
+    dismiss(seeded, find(seeded, "Employer"))
+    (removed,) = dismissed(seeded, date(2026, 12, 1), END)
+    assert (removed.name, removed.expected_on, removed.amount_cents) == (
+        "Employer",
+        date(2026, 12, 23),
+        50000,
+    )
+    restore(seeded, removed)
+    assert shown(seeded) == before
+    assert dismissed(seeded, date(2026, 12, 1), END) == []
+
+
+def test_removed_predictions_leave_the_overview(seeded, acc):
+    pay(seeded, acc, "Employer", *WEEKLY)
+    sub(seeded, "Music", 1099, "2026-12-28")
+    before = safe_to_spend(seeded, TODAY)["free_cents"]
+    dismiss(seeded, find(seeded, "Employer"))
+    dismiss(seeded, find(seeded, "Music"))
+    assert safe_to_spend(seeded, TODAY)["free_cents"] == before - 50000 + 1099
+    days = {d["date"]: d for d in month_calendar(seeded, TODAY)}
+    assert days[date(2026, 12, 23)]["expected_income"] == []
+    assert days[date(2026, 12, 28)]["expected"] == []
+
+
+def test_removed_fixed_cost_is_no_longer_reserved_from_the_budget(seeded, acc):
+    rent = seeded.scalar(select(Category).where(Category.key == "housing"))
+    rent.monthly_budget_cents = 90000
+    sub(seeded, "Rent", 85000, "2026-12-28", category_id=rent.id)
+    assert safe_to_spend(seeded, TODAY)["upcoming_cents"] == 90000
+    dismiss(seeded, find(seeded, "Rent"))
+    assert safe_to_spend(seeded, TODAY)["upcoming_cents"] == 5000
+
+
+def test_removed_charge_is_not_reported_as_missing(seeded, acc):
+    sub(seeded, "Late", 700, "2026-12-10")
+    assert len(subscription_radar(seeded, TODAY)["overdue"]) == 1
+    dismiss(seeded, find(seeded, "Late"))
+    assert subscription_radar(seeded, TODAY)["overdue"] == []

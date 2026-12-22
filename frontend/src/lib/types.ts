@@ -239,3 +239,19 @@ export interface Proposal {
   months_used: number;
   categories: { category_id: number; key: string | null; proposed_cents: number }[];
 }
+
+export interface Prediction {
+  kind: "income" | "charge";
+  source: string;
+  name: string;
+  date: string;
+  amount_cents: number;
+  is_late: boolean;
+  account_id: number | null;
+  subscription_id: number | null;
+}
+
+export interface PredictionList {
+  items: Prediction[];
+  dismissed: { id: number; name: string; date: string; amount_cents: number }[];
+}

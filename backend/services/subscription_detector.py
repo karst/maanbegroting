@@ -6,7 +6,7 @@ import unicodedata
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from statistics import median
 
 from sqlalchemy import select
@@ -34,6 +34,8 @@ RULES = {
 # Weekends and holidays shift single bookings. The typical interval must be within the
 # rule; each separate interval may be this many days outside it.
 GRACE_DAYS = 3
+# How far a single charge may be from the expected date to count as that charge.
+FOLLOW_DAYS = 5
 
 _PAYMENT_PROVIDER = re.compile(
     r"^(?:paypal|ccv|bck|sumup|zettle|adyen|mollie|stripe)\s*\*\s*"
@@ -77,9 +79,14 @@ class Detected:
         day = anchor.day
         if day == month_end:
             day = max(charge.booked_on.day for charge in self.charges)
-        index = anchor.year * 12 + anchor.month - 1 + RULES[self.cadence].months
-        year, month = index // 12, index % 12 + 1
-        return date(year, month, min(day, calendar.monthrange(year, month)[1]))
+        return add_months(anchor, RULES[self.cadence].months, day)
+
+
+def add_months(start: date, months: int, day: int | None = None) -> date:
+    """The same day of a later month, or its last day when the month is shorter."""
+    index = start.year * 12 + start.month - 1 + months
+    year, month = index // 12, index % 12 + 1
+    return date(year, month, min(day or start.day, calendar.monthrange(year, month)[1]))
 
 
 def detect(transactions: Iterable[Transaction]) -> list[Detected]:
@@ -119,7 +126,8 @@ def run_detector(session: Session) -> list[Subscription]:
             Transaction.amount_cents < 0, Transaction.is_internal_transfer.is_(False)
         )
     )
-    new = []
+    transactions = list(transactions)
+    new, refreshed = [], set()
     for found in detect(transactions):
         subscription = _find_known(found, known)
         if subscription is None:
@@ -146,8 +154,37 @@ def run_detector(session: Session) -> list[Subscription]:
         session.flush()
         for charge in found.charges:
             charge.subscription_id = subscription.id
+        refreshed.add(subscription.id)
+    for subscription in known:
+        if subscription.id not in refreshed:
+            _follow(subscription, transactions)
     session.flush()
     return new
+
+
+def _follow(subscription: Subscription, transactions: list[Transaction]) -> None:
+    """Keep up with a known subscription whose rhythm alone no longer proves it: after a
+    skipped month, or entered by hand. A charge has to come around an expected date."""
+    if subscription.next_expected_on is None:
+        return
+    months = RULES[subscription.cadence].months
+    tokens = set(subscription.normalized_counterparty.split())
+    for charge in sorted(transactions, key=lambda t: (t.booked_on, t.id)):
+        party = set(normalize_counterparty(charge.counterparty_name).split())
+        if (
+            not party
+            or not (tokens <= party or party <= tokens)
+            or not _within_margin(-charge.amount_cents, subscription.amount_cents)
+            or charge.booked_on <= (subscription.last_seen_on or date.min)
+        ):
+            continue
+        expected = subscription.next_expected_on
+        while expected + timedelta(days=FOLLOW_DAYS) < charge.booked_on:
+            expected = add_months(expected, months)
+        if abs((charge.booked_on - expected).days) <= FOLLOW_DAYS:
+            charge.subscription_id = subscription.id
+            subscription.last_seen_on = charge.booked_on
+            subscription.next_expected_on = add_months(expected, months)
 
 
 def _within_margin(amount: int, reference: int, margin: float = AMOUNT_MARGIN) -> bool:

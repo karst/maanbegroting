@@ -369,3 +369,31 @@ def test_transfers_are_found_by_the_name_of_the_other_account(client, db, acc):
     found = ok(client.get("/api/transactions?search=holiday"))
     assert [t["id"] for t in found["items"]] == [out.id]
     assert found["total"] == 1
+
+
+def test_prediction_can_be_removed_and_restored(client, db):
+    from backend.enums import Cadence, Origin, SubscriptionReview
+    from backend.models import Subscription
+
+    today = date.today()
+    db.add(
+        Subscription(
+            name="Music",
+            normalized_counterparty="music",
+            amount_cents=1099,
+            cadence=Cadence.MONTHLY,
+            review_status=SubscriptionReview.ACCEPTED,
+            origin=Origin.MANUAL,
+            next_expected_on=today,
+        )
+    )
+    db.commit()
+    (item,) = ok(client.get("/api/predictions"))["items"]
+    assert (item["name"], item["amount_cents"], item["kind"]) == ("Music", -1099, "charge")
+    body = {"source": item["source"], "date": item["date"]}
+    ok(client.post("/api/predictions/dismissed", json=body), 201)
+    assert client.post("/api/predictions/dismissed", json=body).status_code == 404
+    after = ok(client.get("/api/predictions"))
+    assert after["items"] == []
+    ok(client.delete(f"/api/predictions/dismissed/{after['dismissed'][0]['id']}"))
+    assert len(ok(client.get("/api/predictions"))["items"]) == 1

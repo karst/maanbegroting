@@ -140,3 +140,28 @@ def test_files_outside_the_website_are_not_served(website, path):
 def test_website_does_not_swallow_api_errors(website):
     assert website.get("/api/nothing").status_code == 401
     assert website.get("/healthz").json() == {"status": "ok"}
+
+
+def test_updating_from_the_first_version_keeps_the_data(settings):
+    from alembic import command
+    from alembic.config import Config
+
+    from backend import migrations
+
+    settings.data_dir.mkdir(parents=True)
+    engine = create_db_engine(settings.database_url)
+    config = Config()
+    config.set_main_option("script_location", migrations.__path__[0])
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0001")
+        connection.execute(
+            text(
+                "INSERT INTO login_attempts (client_ip, attempted_at, succeeded)"
+                " VALUES ('keep me', '2026-01-01 00:00:00', 1)"
+            )
+        )
+    engine.dispose()
+    app = create_app(settings)
+    with TestClient(app), app.state.engine.connect() as connection:
+        assert connection.scalar(text("SELECT client_ip FROM login_attempts")) == "keep me"

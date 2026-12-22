@@ -3,6 +3,7 @@ import { Search } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
+import { Predictions } from "../components/Predictions";
 import { TransactionRow } from "../components/TransactionRow";
 import { SuggestedTransfer, TransactionSheet } from "../components/TransactionSheet";
 import { Button, Chips, Empty, Loaded, PeriodPicker } from "../components/ui";
@@ -104,6 +105,9 @@ export function Transactions() {
             <SuggestedTransfer key={link.id} link={link} />
           ))}
         </section>
+      )}
+      {!search && !categoryId && period === currentPeriod() && type !== "uncategorized" && (
+        <Predictions accountType={type === "all" ? null : type} />
       )}
       <Loaded query={pages}>
         {(data) => {

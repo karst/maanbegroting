@@ -460,5 +460,19 @@
     "ASPSP_RATE_LIMIT_EXCEEDED": "Your bank allows no more updates for now. The app tries again later by itself.",
     "ASPSP_ERROR": "Your bank returned an error. The app tries again later by itself.",
     "ASPSP_TIMEOUT": "Your bank did not respond. The app tries again later by itself."
+  },
+  "predictions": {
+    "title": "Still expected this month",
+    "hide": "Hide",
+    "show": "Show {{n}}",
+    "expected": "Expected {{date}}",
+    "late": "Expected {{date}}, not seen yet",
+    "remove": "{{name}} on {{date}} is not happening",
+    "removed_toast": "Prediction removed",
+    "removed_one": "1 removed",
+    "removed_other": "{{count}} removed",
+    "restore": "Put back",
+    "restore_name": "Put back {{name}}",
+    "restored_toast": "Prediction put back"
   }
 }

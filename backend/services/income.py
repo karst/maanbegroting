@@ -6,7 +6,7 @@ money that does not come is worse than being surprised by money that does.
 
 import calendar
 from collections import Counter, defaultdict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date, timedelta
 from statistics import median, median_low
@@ -26,8 +26,11 @@ MIN_FITTING = 0.7  # share of the intervals that has to follow the rhythm
 @dataclass(frozen=True)
 class ExpectedIncome:
     name: str
-    on: date
+    on: date  # never before today
     amount_cents: int
+    planned_on: date
+    source: str
+    account_id: int
 
 
 @dataclass(frozen=True)
@@ -43,10 +46,16 @@ _FOUR_WEEKLY = _Rhythm(28, slack=1, min_payments=3)
 _MONTHLY = _Rhythm(None, slack=4, min_payments=3)
 
 
-def expected_income(session: Session, today: date, until: date) -> list[ExpectedIncome]:
+def expected_income(
+    session: Session,
+    today: date,
+    until: date,
+    is_dismissed: Callable[[str, date], bool] = lambda source, on: False,
+) -> list[ExpectedIncome]:
     """Payments still to come from today up to and including `until`, in date order."""
     result = []
-    for payments in _income_by_payer(session, today).values():
+    for payer, payments in _income_by_payer(session, today).items():
+        source = f"income:{payer}"
         by_day: dict[date, int] = defaultdict(int)
         for payment in payments:
             by_day[payment.booked_on] += payment.amount_cents
@@ -59,9 +68,21 @@ def expected_income(session: Session, today: date, until: date) -> list[Expected
         for on in _next_dates(days, rhythm):
             if on > until:
                 break
+            if is_dismissed(source, on):
+                continue
             if on < today - timedelta(days=rhythm.slack + 1):
                 break  # a payday was missed, so this income seems to have stopped
-            result.append(ExpectedIncome(payments[-1].counterparty_name, max(on, today), amount))
+            latest = payments[-1]
+            result.append(
+                ExpectedIncome(
+                    latest.counterparty_name,
+                    max(on, today),
+                    amount,
+                    planned_on=on,
+                    source=source,
+                    account_id=latest.account_id,
+                )
+            )
     return sorted(result, key=lambda e: (e.on, e.name))
 
 

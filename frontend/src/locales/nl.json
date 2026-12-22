@@ -460,5 +460,19 @@
     "ASPSP_RATE_LIMIT_EXCEEDED": "Je bank staat vandaag geen verdere updates toe. De app probeert het later vanzelf opnieuw.",
     "ASPSP_ERROR": "Je bank gaf een fout. De app probeert het later vanzelf opnieuw.",
     "ASPSP_TIMEOUT": "Je bank reageerde niet. De app probeert het later vanzelf opnieuw."
+  },
+  "predictions": {
+    "title": "Nog verwacht deze maand",
+    "hide": "Verbergen",
+    "show": "Toon {{n}}",
+    "expected": "Verwacht {{date}}",
+    "late": "Verwacht {{date}}, nog niet gezien",
+    "remove": "{{name}} op {{date}} gaat niet door",
+    "removed_toast": "Voorspelling verwijderd",
+    "removed_one": "1 verwijderd",
+    "removed_other": "{{count}} verwijderd",
+    "restore": "Terugzetten",
+    "restore_name": "{{name}} terugzetten",
+    "restored_toast": "Voorspelling teruggezet"
   }
 }

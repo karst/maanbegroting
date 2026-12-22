@@ -1,9 +1,10 @@
 """Categories, budget, subscriptions and the dashboard insights."""
 
 from datetime import date
+from datetime import date as date_type
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
@@ -19,8 +20,14 @@ from backend.enums import (
     SubscriptionReview,
     SubscriptionTag,
 )
-from backend.models import Category, CategoryGroup, Subscription, TransferLink
-from backend.services import insights
+from backend.models import (
+    Category,
+    CategoryGroup,
+    DismissedPrediction,
+    Subscription,
+    TransferLink,
+)
+from backend.services import forecast, insights
 from backend.services.subscription_detector import normalize_counterparty, run_detector
 
 router = APIRouter(prefix="/api", tags=["budget"])
@@ -108,6 +115,38 @@ class SubscriptionOut(BaseModel):
     first_seen_on: date | None
     last_seen_on: date | None
     next_expected_on: date | None
+
+
+class PredictionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    kind: str
+    source: str
+    name: str
+    date: date_type = Field(validation_alias="on")
+    amount_cents: int
+    is_late: bool
+    account_id: int | None
+    subscription_id: int | None
+
+
+class DismissedOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    date: date_type = Field(validation_alias="expected_on")
+    amount_cents: int
+
+
+class Predictions(BaseModel):
+    items: list[PredictionOut]
+    dismissed: list[DismissedOut]
+
+
+class DismissIn(BaseModel):
+    source: str = Field(max_length=300)
+    date: date_type
 
 
 class InboxItem(BaseModel):
@@ -232,6 +271,42 @@ def get_dashboard(db: Db, today: Today) -> dict[str, Any]:
 def get_trend(db: Db, period: Period) -> list[dict[str, Any]]:
     """Income and spending of the six months up to and including `period`."""
     return insights.trend(db, period)
+
+
+@router.get("/predictions")
+def get_predictions(db: Db, today: Today) -> Predictions:
+    """Income and charges still expected this month."""
+    start, end = insights.month_range(f"{today:%Y-%m}")
+    return Predictions(
+        items=[PredictionOut.model_validate(p) for p in forecast.predictions(db, today, end)],
+        dismissed=[DismissedOut.model_validate(row) for row in forecast.dismissed(db, start, end)],
+    )
+
+
+@router.post("/predictions/dismissed", status_code=201)
+def dismiss_prediction(body: DismissIn, db: Db, today: Today) -> DismissedOut:
+    """For a payment that is certain not to happen. Only this one, not later ones."""
+    _, end = insights.month_range(f"{today:%Y-%m}")
+    prediction = next(
+        (
+            p
+            for p in forecast.predictions(db, today, end)
+            if (p.source, p.on) == (body.source, body.date)
+        ),
+        None,
+    )
+    if prediction is None:
+        raise HTTPException(404, "not_found")
+    row = forecast.dismiss(db, prediction)
+    db.commit()
+    return DismissedOut.model_validate(row)
+
+
+@router.delete("/predictions/dismissed/{dismissed_id}")
+def restore_prediction(dismissed_id: RowId, db: Db) -> dict[str, bool]:
+    forecast.restore(db, found(db, DismissedPrediction, dismissed_id))
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/inbox")

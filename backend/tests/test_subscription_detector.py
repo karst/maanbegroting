@@ -183,3 +183,29 @@ def test_fixed_price_plan_is_still_found_between_many_purchases(session, acc):
     charge(session, acc, "Supermarket", *[(f"2026-{m:02}-01", 499) for m in range(1, 5)])
     run_detector(session)
     assert [sub.amount_cents for sub in subscriptions(session)] == [499]
+
+
+def test_known_subscription_continues_after_a_skipped_month(session, acc):
+    charge(session, acc, "StreamFlix", *MONTHS)
+    run_detector(session)
+    (sub,) = subscriptions(session)
+    (late,) = charge(session, acc, "StreamFlix", ("2026-05-02", 1000))  # none in April
+    run_detector(session)
+    assert subscriptions(session) == [sub]
+    assert (sub.last_seen_on, sub.next_expected_on) == (date(2026, 5, 2), date(2026, 6, 1))
+    assert late.subscription_id == sub.id
+
+
+def test_a_charge_at_another_moment_is_not_taken_for_the_subscription(session, acc):
+    charge(session, acc, "StreamFlix", *MONTHS)
+    run_detector(session)
+    charge(session, acc, "StreamFlix", ("2026-04-14", 1000))
+    run_detector(session)
+    assert subscriptions(session)[0].last_seen_on == date(2026, 3, 1)
+
+
+def test_manual_subscription_follows_its_charges(session, acc):
+    sub = known(session, origin=Origin.MANUAL, next_expected_on=date(2026, 4, 10))
+    charge(session, acc, "StreamFlix", ("2026-04-11", 1000))
+    run_detector(session)
+    assert (sub.last_seen_on, sub.next_expected_on) == (date(2026, 4, 11), date(2026, 5, 10))

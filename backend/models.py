@@ -449,6 +449,21 @@ class Subscription(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
+class DismissedPrediction(Base):
+    """One expected payment the user knows will not happen. Later ones are not affected."""
+
+    __tablename__ = "dismissed_predictions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # "income:<payer>" or "subscription:<id>"
+    source: Mapped[str] = mapped_column(String(300), index=True)
+    expected_on: Mapped[date] = mapped_column(index=True)
+    # Copies, so it can still be shown and restored later.
+    name: Mapped[str] = mapped_column(String(255))
+    amount_cents: Mapped[int] = mapped_column(Cents)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class CategorizationRule(Base):
     """Checked from the lowest `priority` number up; the first match wins."""
 
