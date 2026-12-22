@@ -222,7 +222,7 @@ function SinkingFunds() {
   );
 }
 
-function SubscriptionSheet({
+export function SubscriptionSheet({
   subscription,
   onClose,
 }: {

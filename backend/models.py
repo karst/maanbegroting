@@ -191,7 +191,11 @@ class Category(Base):
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"), index=True)
     key: Mapped[str | None] = mapped_column(String(64), unique=True)
     custom_name: Mapped[str | None] = mapped_column(String(120))
+    # Chosen by the week: then the monthly amount is that times 52 / 12.
+    weekly_budget_cents: Mapped[int | None] = mapped_column(Cents)
     monthly_budget_cents: Mapped[int] = mapped_column(Cents, default=0)
+    # Zero can be a choice too.
+    has_budget: Mapped[bool] = mapped_column(default=False)
     budget_scope: Mapped[e.BudgetScope] = mapped_column(
         key_enum(e.BudgetScope), default=e.BudgetScope.SOLO
     )
@@ -202,6 +206,41 @@ class Category(Base):
     is_archived: Mapped[bool] = mapped_column(default=False)
 
     group: Mapped[CategoryGroup] = relationship(back_populates="categories")
+
+
+class BudgetPlan(Base):
+    """How the user wants to divide what is left. Single row, made on the first choice."""
+
+    __tablename__ = "budget_plan"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    income_cents: Mapped[int | None] = mapped_column(Cents)  # None: as usual
+    # Where the money for yearly and quarterly bills is kept.
+    bills_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL")
+    )
+    emergency_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL")
+    )
+    emergency_target_cents: Mapped[int | None] = mapped_column(Cents)
+    emergency_share: Mapped[int] = mapped_column(default=50)
+    goals_share: Mapped[int] = mapped_column(default=30)
+    leisure_share: Mapped[int] = mapped_column(default=20)
+
+
+class SavingsGoal(Base):
+    __tablename__ = "savings_goals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    target_cents: Mapped[int] = mapped_column(Cents)
+    target_on: Mapped[date | None]
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL"), index=True
+    )
+    # Kept by hand when it has no savings account.
+    saved_cents: Mapped[int] = mapped_column(Cents, default=0)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 # --- Accounts ---------------------------------------------------------------

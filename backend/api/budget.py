@@ -2,10 +2,10 @@
 
 from datetime import date
 from datetime import date as date_type
-from typing import Any
+from typing import Any, Self
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
 
 from backend.api.deps import Db, Period, PositiveCents, RowId, Today, found
@@ -29,6 +29,7 @@ from backend.models import (
 )
 from backend.services import forecast, insights
 from backend.services.outlook import outlook
+from backend.services.plan import planned_saving, to_month
 from backend.services.subscription_detector import (
     add_months,
     normalize_counterparty,
@@ -45,7 +46,9 @@ class CategoryOut(BaseModel):
     group_id: int
     key: str | None
     custom_name: str | None
+    weekly_budget_cents: int | None
     monthly_budget_cents: int
+    has_budget: bool
     budget_scope: BudgetScope
     default_essentiality: Essentiality
     is_archived: bool
@@ -76,8 +79,17 @@ class CategoryPatch(BaseModel):
 
 
 class CategoryBudget(BaseModel):
+    """By the week or by the month. With neither, the category has no budget anymore."""
+
     category_id: int = Field(ge=1, le=2**63 - 1)
-    monthly_budget_cents: PositiveCents
+    weekly_budget_cents: PositiveCents | None = None
+    monthly_budget_cents: PositiveCents | None = None
+
+    @model_validator(mode="after")
+    def _one_of_both(self) -> Self:
+        if self.weekly_budget_cents is not None and self.monthly_budget_cents is not None:
+            raise ValueError("choose a week or a month")
+        return self
 
 
 class BudgetIn(BaseModel):
@@ -183,7 +195,11 @@ def list_categories(db: Db) -> list[GroupOut]:
 @router.post("/categories", status_code=201)
 def create_category(body: CategoryIn, db: Db) -> CategoryOut:
     group = found(db, CategoryGroup, body.group_id)
-    category = Category(**body.model_dump(), sort_order=len(group.categories))
+    category = Category(
+        **body.model_dump(),
+        has_budget=body.monthly_budget_cents > 0,
+        sort_order=len(group.categories),
+    )
     db.add(category)
     db.commit()
     return CategoryOut.model_validate(category)
@@ -201,15 +217,13 @@ def update_category(category_id: RowId, body: CategoryPatch, db: Db) -> Category
 @router.put("/budget")
 def set_budget(body: BudgetIn, db: Db) -> dict[str, bool]:
     for item in body.budgets:
-        found(db, Category, item.category_id).monthly_budget_cents = item.monthly_budget_cents
+        category = found(db, Category, item.category_id)
+        weekly, monthly = item.weekly_budget_cents, item.monthly_budget_cents
+        category.weekly_budget_cents = weekly
+        category.monthly_budget_cents = monthly or 0 if weekly is None else to_month(weekly)
+        category.has_budget = weekly is not None or monthly is not None
     db.commit()
     return {"ok": True}
-
-
-@router.get("/budget/proposal")
-def budget_proposal(db: Db, today: Today) -> dict[str, Any]:
-    """Based on past months. Take it over, changed or not, with PUT /api/budget."""
-    return insights.propose_budget(db, today)
 
 
 # --- Subscriptions ---
@@ -266,7 +280,13 @@ def get_briefing(
     db: Db, today: Today, period: Period, scope: BudgetScope | None = None
 ) -> dict[str, Any]:
     report = insights.briefing(db, period, today, scope)
-    return {**report, "outlook": outlook(db, period, today, scope)}
+    is_current = period == f"{today:%Y-%m}" and scope is None
+    saving = planned_saving(db, today) if is_current else None
+    return {
+        **report,
+        "outlook": outlook(db, period, today, scope),
+        "saving_target_cents": saving[0] - saving[1] if saving else None,
+    }
 
 
 @router.get("/dashboard")
@@ -275,7 +295,7 @@ def get_dashboard(db: Db, today: Today) -> dict[str, Any]:
     return {
         "today": today,
         "month_end_cents": month_end["result_cents"] if month_end["months_used"] else None,
-        "safe_to_spend": insights.safe_to_spend(db, today),
+        "safe_to_spend": insights.safe_to_spend(db, today, planned_saving(db, today)),
         "radar": insights.subscription_radar(db, today),
         "month": insights.month_calendar(db, today),
     }

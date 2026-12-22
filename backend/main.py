@@ -15,7 +15,17 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from backend.api import accounts, auth, bank, budget, credit_card, documents, own_parties, transactions
+from backend.api import (
+    accounts,
+    auth,
+    bank,
+    budget,
+    credit_card,
+    documents,
+    own_parties,
+    plan,
+    transactions,
+)
 from backend.api.deps import require_user
 from backend.api.website import add_website
 from backend.config import Settings
@@ -174,7 +184,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(bank.public_router)
     app.include_router(bank.router)
-    for module in (accounts, documents, transactions, budget, credit_card, own_parties):
+    for module in (accounts, documents, transactions, budget, credit_card, own_parties, plan):
         app.include_router(module.router, dependencies=[Depends(require_user)])
 
     # Last, so it only sees unknown paths. Logged out they look like any other route.

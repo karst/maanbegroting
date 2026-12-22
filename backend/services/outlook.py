@@ -87,6 +87,16 @@ def _transactions(session: Session, accounts: dict[int, Account], month: date) -
     )
 
 
+def transactions_in(session: Session, month: date) -> list[Transaction]:
+    """Of all accounts, without money that only moved between them."""
+    return _transactions(session, {a.id: a for a in session.scalars(select(Account))}, month)
+
+
+def full_months(session: Session, this_month: date) -> list[date]:
+    accounts = {a.id: a for a in session.scalars(select(Account))}
+    return _full_months(_bank_history_start(session, accounts), this_month)
+
+
 # --- Which months can be trusted --------------------------------------------
 
 

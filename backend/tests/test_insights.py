@@ -19,7 +19,6 @@ from backend.services.insights import (
     briefing,
     check_inbox,
     month_calendar,
-    propose_budget,
     safe_to_spend,
     trend,
 )
@@ -209,40 +208,6 @@ def test_inbox_shows_at_most_five_starting_with_the_largest(seeded, acc):
     assert amounts == [-800, -700, -600, -500, -400]
 
 
-# --- Budget proposal ---
-
-
-def test_proposal_averages_full_months_and_rounds_up_to_five_euro(seeded, acc):
-    groceries, insurance = cat(seeded, "groceries"), cat(seeded, "other_insurance")
-    tx(seeded, acc, "2025-12-20", -99900, category=groceries)  # partial first month
-    for month, cents in ((1, -30000), (2, -31000), (3, -32100)):
-        tx(seeded, acc, f"2026-{month:02}-05", cents, category=groceries)
-    tx(seeded, acc, "2026-02-05", -30000, category=insurance)  # once in three months
-    tx(seeded, acc, "2026-04-05", -99900, category=groceries)  # current month
-    proposal = propose_budget(seeded, TODAY)
-    assert proposal["months_used"] == 3
-    assert {c["key"]: c["proposed_cents"] for c in proposal["categories"]} == {
-        "groceries": 31500,
-        "other_insurance": 10000,
-    }
-
-
-def test_yearly_subscription_becomes_a_monthly_reserve(seeded, acc):
-    insurance = cat(seeded, "other_insurance")
-    tx(seeded, acc, "2026-02-28", -100)
-    sub(seeded, "Yearly", 24000, "2027-01-01", cadence=Cadence.YEARLY, category_id=insurance.id)
-    proposal = propose_budget(seeded, TODAY)
-    assert proposal["categories"] == [
-        {"category_id": insurance.id, "key": "other_insurance", "proposed_cents": 2000}
-    ]
-
-
-def test_income_is_rounded_down_so_the_proposal_is_cautious(seeded, acc):
-    tx(seeded, acc, "2026-02-27", 100, "start")
-    tx(seeded, acc, "2026-03-05", 199900, category=cat(seeded, "salary"))
-    assert propose_budget(seeded, TODAY)["categories"][0]["proposed_cents"] == 199500
-
-
 # --- Month calendar, trend and shared budget ---
 
 
@@ -284,3 +249,35 @@ def test_shared_view_only_shows_the_shared_part_of_the_budget(seeded, acc):
     report = briefing(seeded, "2026-04", TODAY, BudgetScope.SHARED)
     assert line(report, "groceries")["budget_cents"] == 40000
     assert line(report, "hobbies")["budget_cents"] == 0
+
+
+def test_money_that_went_to_savings_is_no_longer_free(seeded, acc):
+    savings = account(seeded, AccountType.SAVINGS)
+    tx(seeded, acc, "2026-04-01", 100000, "Employer")
+
+    def free(target):
+        result = safe_to_spend(seeded, TODAY, (target, 0))
+        return result["free_cents"], result["saved_cents"], result["still_to_save_cents"]
+
+    before = free(30000)
+    assert before == (70000, 0, 30000)
+    move = {"is_internal_transfer": True, "transfer_account_id": savings.id}
+    tx(seeded, acc, "2026-04-02", -30000, "Pot", **move)
+    assert free(30000) == (70000, 30000, 0)
+    tx(seeded, acc, "2026-04-03", -10000, "Pot", **move)
+    assert free(30000) == (60000, 40000, 0)
+
+
+def test_money_for_a_bill_from_the_reserve_is_expected_to_come_back(seeded, acc):
+    savings = account(seeded, AccountType.SAVINGS)
+    tx(seeded, acc, "2026-04-01", 100000, "Employer")
+    tx(seeded, acc, "2026-04-02", -20000, "Insurer")
+
+    def free():
+        result = safe_to_spend(seeded, TODAY, (1000, 20000))
+        return result["free_cents"], result["still_to_save_cents"]
+
+    assert free() == (99000, -19000)
+    move = {"is_internal_transfer": True, "transfer_account_id": savings.id}
+    tx(seeded, acc, "2026-04-03", 19000, "Pot", **move)
+    assert free() == (99000, 0)

@@ -28,6 +28,7 @@
   --color-spend: #db5f8d;
   --color-second: #b98a1f;
   --color-income: #4f86d9;
+  --color-free: #3f9a6b;
 }
 
 @layer base {

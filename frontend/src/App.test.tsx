@@ -24,6 +24,7 @@ const home = {
       expected_income: [],
       spent_cents: 0,
       upcoming_cents: 0,
+      saved_cents: 0,
       still_to_save_cents: 0,
       free_cents: 0,
       days_left: 21,

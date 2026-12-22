@@ -48,8 +48,8 @@ export function GettingStarted() {
     { key: "categories", to: "/transactions", done: hasAccounts && left <= FEW_LEFT },
     {
       key: "budget",
-      to: "/budget",
-      done: groups.data.some((g) => g.categories.some((c) => c.monthly_budget_cents > 0)),
+      to: "/budget?view=habits",
+      done: groups.data.some((g) => g.categories.some((c) => c.has_budget)),
     },
   ];
   const current = steps.findIndex((s) => !s.done);

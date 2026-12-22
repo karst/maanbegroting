@@ -276,7 +276,7 @@ def test_subscription_inbox(client, db, acc):
     assert ok(client.get("/api/subscriptions?review_status=discovered")) == []
 
 
-def test_budget_edit_custom_category_and_proposal(client, db, acc):
+def test_budget_edit_custom_category_and_suggestion(client, db, acc):
     groups = ok(client.get("/api/categories"))
     household = next(g for g in groups if g["key"] == "household")
     body = {"group_id": household["id"], "custom_name": "Tuin", "monthly_budget_cents": 2500}
@@ -284,8 +284,9 @@ def test_budget_edit_custom_category_and_proposal(client, db, acc):
     last_month = (date.today().replace(day=1) - timedelta(days=1)).replace(day=1)
     tx(db, acc, last_month.isoformat(), -31000, category=db.get(Category, garden["id"]))
     db.commit()
-    proposal = ok(client.get("/api/budget/proposal"))
-    assert [c["category_id"] for c in proposal["categories"]] == [garden["id"]]
+    jars = {j["category_id"]: j for j in ok(client.get("/api/plan"))["jars"]}
+    assert (jars[garden["id"]]["cents"], jars[garden["id"]]["is_chosen"]) == (2500, True)
+    assert jars[garden["id"]]["suggested_cents"] == 31000
     body = {"budgets": [{"category_id": garden["id"], "monthly_budget_cents": 7000}]}
     ok(client.put("/api/budget", json=body))
     db.expire_all()

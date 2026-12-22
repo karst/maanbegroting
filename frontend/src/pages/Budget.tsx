@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { BudgetAmount, type Budget as Chosen, toBody } from "../components/BudgetAmount";
 import { CategorySheet } from "../components/CategorySheet";
 import { IncomeFrom, OwnQuestions } from "../components/OwnParties";
 import {
@@ -31,17 +32,44 @@ import {
   type BriefingLine,
   ESSENTIALITY,
   type Outlook,
-  type Proposal,
   type TrendMonth,
 } from "../lib/types";
+import { SpendingHabits } from "./SpendingHabits";
 
 export default function Budget() {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const view = params.get("view") === "habits" ? "habits" : "month";
+  return (
+    <div className="grid grid-cols-1 gap-6">
+      <Chips
+        label={t("habits.view")}
+        value={view}
+        onChange={(next) => setParams(next === "habits" ? { view: next } : {})}
+        options={[
+          { value: "month", label: t("habits.month_view") },
+          { value: "habits", label: t("habits.title") },
+        ]}
+      />
+      {view === "habits" ? (
+        <>
+          <h1 className="px-2 text-3xl">{t("habits.title")}</h1>
+          <SpendingHabits />
+        </>
+      ) : (
+        <Month />
+      )}
+    </div>
+  );
+}
+
+function Month() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const period = params.get("period") ?? currentPeriod();
   const [scope, setScope] = useState<"all" | "shared" | "solo">("all");
   const [editing, setEditing] = useState<{ line: BriefingLine; group: BriefingGroup } | null>(null);
-  const [sheet, setSheet] = useState<"proposal" | "category" | null>(null);
+  const [adding, setAdding] = useState(false);
   const report = useApi<Briefing>(
     `/briefing${query({ period, scope: scope === "all" ? null : scope })}`,
   );
@@ -64,30 +92,32 @@ export default function Budget() {
             <OwnQuestions />
             <Summary report={data} />
             <PastMonths outlook={data.outlook} />
-            {data.groups.map((group) => (
-              <Group
-                key={group.key}
-                group={group}
-                expected={data.outlook.expected_by_category}
-                saved={group.kind === "saving" ? data.saved_cents : 0}
-                onEdit={(line) => setEditing({ line, group })}
-              />
-            ))}
+            {data.saving_target_cents !== null && <Saved report={data} />}
+            {data.groups
+              .filter((group) => group.kind !== "saving" || data.saving_target_cents === null)
+              .map((group) => (
+                <Group
+                  key={group.key}
+                  group={group}
+                  expected={data.outlook.expected_by_category}
+                  saved={group.kind === "saving" ? data.saved_cents : 0}
+                  onEdit={(line) => setEditing({ line, group })}
+                />
+              ))}
           </>
         )}
       </Loaded>
       <div className="flex flex-wrap gap-2">
-        <Button look="accent" onClick={() => setSheet("proposal")}>
+        <Button look="accent" onClick={() => setParams({ view: "habits" })}>
           {t("budget.propose")}
         </Button>
-        <Button look="tonal" onClick={() => setSheet("category")}>
+        <Button look="tonal" onClick={() => setAdding(true)}>
           {t("budget.new_category")}
         </Button>
       </div>
       <Trend period={period} />
       {editing && <LineSheet {...editing} period={period} onClose={() => setEditing(null)} />}
-      {sheet === "proposal" && <ProposalSheet onClose={() => setSheet(null)} />}
-      {sheet === "category" && <CategorySheet onClose={() => setSheet(null)} />}
+      {adding && <CategorySheet onClose={() => setAdding(false)} />}
     </div>
   );
 }
@@ -233,6 +263,26 @@ function Essentials({ report }: { report: Briefing }) {
   );
 }
 
+/** With a plan, that says how much to save instead of the categories. */
+function Saved({ report }: { report: Briefing }) {
+  const { t } = useTranslation();
+  const money = useMoney();
+  return (
+    <Link
+      to="/budget?view=habits"
+      className="flex items-center justify-between gap-4 rounded-[24px] bg-surface-1 px-5 py-4 hover:bg-surface-2"
+    >
+      <span className="font-medium">{t("budget.saved")}</span>
+      <span className="amount text-ink-2">
+        {t("budget.saved_of", {
+          actual: money(report.saved_cents),
+          budget: money(report.saving_target_cents ?? 0),
+        })}
+      </span>
+    </Link>
+  );
+}
+
 /** One month on its own says little, so this shows the full months together, and what made
  *  the chosen month different. */
 function PastMonths({ outlook }: { outlook: Outlook }) {
@@ -326,10 +376,14 @@ function Group({
         <h2 className="text-xl">{t(`category_groups.${group.key}`)}</h2>
         {(group.budget_cents > 0 || group.actual_cents !== 0 || saved !== 0) && (
           <p className="amount text-sm text-ink-2">
-            {t(group.kind === "saving" ? "budget.saved_of" : "budget.actual_of", {
-              actual: money(group.kind === "saving" ? saved : group.actual_cents, { whole: true }),
-              budget: money(group.budget_cents, { whole: true }),
-            })}
+            {group.budget_cents > 0
+              ? t(group.kind === "saving" ? "budget.saved_of" : "budget.actual_of", {
+                  actual: money(group.kind === "saving" ? saved : group.actual_cents, {
+                    whole: true,
+                  }),
+                  budget: money(group.budget_cents, { whole: true }),
+                })
+              : money(group.kind === "saving" ? saved : group.actual_cents, { whole: true })}
           </p>
         )}
       </div>
@@ -351,10 +405,12 @@ function Group({
                 ) : (
                   <>
                     <span className="font-semibold">{money(line.actual_cents)}</span>
-                    <span className="text-sm text-ink-3">
-                      {" "}
-                      / {money(line.budget_cents, { whole: true })}
-                    </span>
+                    {line.budget_cents > 0 && (
+                      <span className="text-sm text-ink-3">
+                        {" "}
+                        / {money(line.budget_cents, { whole: true })}
+                      </span>
+                    )}
                   </>
                 )}
               </span>
@@ -470,7 +526,9 @@ function LineSheet({
       </dl>
       <LineForm
         id={category.id}
-        budget={category.monthly_budget_cents}
+        weekly={category.weekly_budget_cents}
+        monthly={category.monthly_budget_cents}
+        isIncome={group.kind === "income"}
         shared={category.budget_scope === "shared"}
         onClose={onClose}
       />
@@ -484,14 +542,24 @@ function LineSheet({
   );
 }
 
-function LineForm(props: { id: number; budget: number; shared: boolean; onClose: () => void }) {
+function LineForm(props: {
+  id: number;
+  weekly: number | null;
+  monthly: number;
+  isIncome: boolean;
+  shared: boolean;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
-  const [cents, setCents] = useState<number | null>(props.budget);
+  const [budget, setBudget] = useState<Chosen>({
+    per: props.weekly === null ? "month" : "week",
+    cents: props.weekly ?? props.monthly,
+  });
   const [shared, setShared] = useState(props.shared);
   const save = useSave(
     async () => {
       await api("/budget", "PUT", {
-        budgets: [{ category_id: props.id, monthly_budget_cents: cents }],
+        budgets: [{ category_id: props.id, ...toBody(budget) }],
       });
       if (shared !== props.shared) {
         await api(`/categories/${props.id}`, "PATCH", { budget_scope: shared ? "shared" : "solo" });
@@ -501,85 +569,22 @@ function LineForm(props: { id: number; budget: number; shared: boolean; onClose:
   );
   return (
     <div className="grid grid-cols-1 gap-4">
-      <MoneyField label={t("budget.per_month")} cents={cents} onChange={setCents} />
+      {props.isIncome ? (
+        <MoneyField
+          label={t("budget.per_month")}
+          cents={budget.cents}
+          onChange={(cents) => setBudget({ per: "month", cents })}
+        />
+      ) : (
+        <BudgetAmount value={budget} onChange={setBudget} />
+      )}
       <Checkbox label={t("budget.is_shared")} checked={shared} onChange={setShared} />
       <Button
-        disabled={cents === null}
+        disabled={budget.cents === null}
         busy={save.isPending}
         onClick={() => save.mutate(undefined)}
       >
         {t("budget.save_budget")}
-      </Button>
-    </div>
-  );
-}
-
-function ProposalSheet({ onClose }: { onClose: () => void }) {
-  const { t } = useTranslation();
-  const proposal = useApi<Proposal>("/budget/proposal");
-  return (
-    <Sheet title={t("proposal.title")} onClose={onClose}>
-      <Loaded query={proposal}>
-        {(data) =>
-          data.categories.length ? (
-            <ProposalForm proposal={data} onClose={onClose} />
-          ) : (
-            <p className="text-ink-2">{t("proposal.none")}</p>
-          )
-        }
-      </Loaded>
-    </Sheet>
-  );
-}
-
-function ProposalForm({ proposal, onClose }: { proposal: Proposal; onClose: () => void }) {
-  const { t } = useTranslation();
-  const nameOf = useCategoryName();
-  const groups = useCategories();
-  const names = new Map(
-    groups.data?.flatMap((g) => g.categories).map((c) => [c.id, nameOf(c.key, c.custom_name)]),
-  );
-  const [amounts, setAmounts] = useState<Record<number, number | null>>(() =>
-    Object.fromEntries(proposal.categories.map((c) => [c.category_id, c.proposed_cents])),
-  );
-  const save = useSave(
-    () =>
-      api("/budget", "PUT", {
-        budgets: Object.entries(amounts).map(([id, cents]) => ({
-          category_id: Number(id),
-          monthly_budget_cents: cents,
-        })),
-      }),
-    { done: t("proposal.taken"), onDone: onClose },
-  );
-  return (
-    <div className="grid grid-cols-1 gap-5">
-      <p className="text-ink-2">{t("proposal.explain", { count: proposal.months_used })}</p>
-      <div className="stack">
-        {proposal.categories.map((c) => {
-          const name = names.get(c.category_id) ?? "";
-          return (
-            <div
-              key={c.category_id}
-              className="grid grid-cols-[1fr_8.5rem] items-center gap-3 py-2 pr-2 pl-5"
-            >
-              <span className="truncate">{name}</span>
-              <MoneyField
-                hideLabel
-                label={name}
-                cents={c.proposed_cents}
-                onChange={(cents) => setAmounts((all) => ({ ...all, [c.category_id]: cents }))}
-              />
-            </div>
-          );
-        })}
-      </div>
-      <Button
-        disabled={Object.values(amounts).includes(null)}
-        busy={save.isPending}
-        onClick={() => save.mutate(undefined)}
-      >
-        {t("proposal.take")}
       </Button>
     </div>
   );

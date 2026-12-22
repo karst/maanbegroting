@@ -8,7 +8,6 @@ from backend.models import Category
 from backend.services.forecast import dismiss, dismissed, predictions, restore
 from backend.services.insights import (
     month_calendar,
-    propose_budget,
     safe_to_spend,
     subscription_radar,
 )
@@ -137,15 +136,6 @@ def test_recurring_cost_follows_the_category_of_its_charges(seeded, acc):
     assert safe_to_spend(seeded, TODAY)["upcoming_cents"] == 41000
     dismiss(seeded, find(seeded, "Lender"))
     assert safe_to_spend(seeded, TODAY)["upcoming_cents"] == 0
-
-
-def test_yearly_cost_is_proposed_in_the_category_of_its_charges(seeded, acc):
-    insurance = seeded.scalar(select(Category).where(Category.key == "other_insurance"))
-    yearly = sub(seeded, "Insurer", 24000, "2027-10-05", cadence=Cadence.YEARLY)
-    tx(seeded, acc, "2026-10-01", -100, "Start")
-    tx(seeded, acc, "2026-10-05", -24000, "Insurer", subscription_id=yearly.id, category=insurance)
-    (line,) = propose_budget(seeded, TODAY)["categories"]
-    assert (line["key"], line["proposed_cents"]) == ("other_insurance", 2000)
 
 
 JANUARY = date(2027, 1, 31)

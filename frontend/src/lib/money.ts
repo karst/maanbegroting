@@ -34,3 +34,8 @@ export function centsToInput(cents: number, language: string): string {
   const text = (Math.abs(cents) / 100).toFixed(2);
   return (cents < 0 ? "-" : "") + (language === "nl" ? text.replace(".", ",") : text);
 }
+
+/** A year has 52 weeks and 12 months. */
+export const toMonth = (weekly: number) => Math.round((weekly * 52) / 12);
+export const toWeek = (monthly: number) => Math.round((monthly * 12) / 52);
+export const wholeEuro = (cents: number) => Math.round(cents / 100) * 100;

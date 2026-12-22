@@ -45,7 +45,6 @@ FIXED_GROUPS = {"fixed_costs", "subscriptions"}
 INBOX_SIZE = 5
 INBOX_DAYS = 45
 OVERDUE_GRACE = timedelta(days=7)
-ROUND_TO_CENTS = 500
 
 
 # --- Months -----------------------------------------------------------------
@@ -229,7 +228,11 @@ def _payslip_check(session: Session, period: str) -> dict[str, int] | None:
 # --- Safe to spend ----------------------------------------------------------
 
 
-def safe_to_spend(session: Session, today: date) -> dict[str, Any]:
+def safe_to_spend(
+    session: Session, today: date, saving: tuple[int, int] | None = None
+) -> dict[str, Any]:
+    """`saving` is what the plan sets aside, and what comes back from savings to pay bills.
+    Without a plan the categories for saving say how much to set aside."""
     start = today.replace(day=1)
     end = _last_day(start)
     totals = _Totals(_transactions(session, start, end), _kinds(session))
@@ -266,8 +269,11 @@ def safe_to_spend(session: Session, today: date) -> dict[str, Any]:
         )
     upcoming += sum(expected.values())
 
-    still_to_save = max(_budget_total(session, GroupKind.SAVING) - _saved(session, start, end), 0)
-    free = income - totals.expense - upcoming - still_to_save
+    set_aside, back = saving or (_budget_total(session, GroupKind.SAVING), 0)
+    saved = _saved(session, start, end)
+    # Negative while money for a bill still has to come back.
+    still_to_save = max(set_aside - back - saved, -back)
+    free = income - totals.expense - upcoming - saved - still_to_save
     days_left = (end - today).days + 1
     return {
         "income_cents": income,
@@ -277,6 +283,7 @@ def safe_to_spend(session: Session, today: date) -> dict[str, Any]:
         ],
         "spent_cents": totals.expense,
         "upcoming_cents": upcoming,
+        "saved_cents": saved,
         "still_to_save_cents": still_to_save,
         "free_cents": free,
         "days_left": days_left,
@@ -398,51 +405,3 @@ def check_inbox(session: Session, today: date) -> list[dict[str, Any]]:
             items.append({"reason": reason, "transaction": t})
     items.sort(key=lambda item: item["transaction"].amount_cents)
     return items[:INBOX_SIZE]
-
-
-# --- Budget proposal --------------------------------------------------------
-
-
-def propose_budget(session: Session, today: date, max_months: int = 6) -> dict[str, Any]:
-    """Average of the last full months. Yearly and quarterly charges are spread evenly
-    instead, because an average over a few months would miss or exaggerate them."""
-    this_month = today.replace(day=1)
-    first = session.scalar(select(Transaction.booked_on).order_by(Transaction.booked_on).limit(1))
-    months = 0
-    if first:
-        first_full = first.replace(day=1) if first.day <= 3 else _shift(first, 1)
-        available = (this_month.year - first_full.year) * 12 + this_month.month - first_full.month
-        months = min(max(available, 0), max_months)
-    if not months:
-        return {"months_used": 0, "categories": []}
-
-    spread = {s.id: s for s in active_subscriptions(session) if s.cadence != Cadence.MONTHLY}
-    totals: dict[int | None, int] = defaultdict(int)
-    for t in _transactions(session, _shift(this_month, -months), this_month - timedelta(days=1)):
-        if t.subscription_id not in spread:
-            totals[t.category_id] += t.amount_cents
-    reserve: dict[int | None, int] = defaultdict(int)
-    categories = subscription_categories(session)
-    for subscription in spread.values():
-        reserve[categories[subscription.id]] += _monthly(subscription)
-
-    proposal = []
-    for category in session.scalars(
-        select(Category)
-        .join(Category.group)
-        .order_by(CategoryGroup.sort_order, Category.sort_order)
-    ):
-        total = totals.get(category.id, 0)
-        if category.group.kind == GroupKind.INCOME:
-            steps = total // (months * ROUND_TO_CENTS)
-        else:
-            steps = -((total - reserve[category.id] * months) // (months * ROUND_TO_CENTS))
-        if steps > 0:
-            proposal.append(
-                {
-                    "category_id": category.id,
-                    "key": category.key,
-                    "proposed_cents": steps * ROUND_TO_CENTS,
-                }
-            )
-    return {"months_used": months, "categories": proposal}

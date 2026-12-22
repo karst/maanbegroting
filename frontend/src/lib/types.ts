@@ -90,7 +90,9 @@ export interface Category {
   group_id: number;
   key: string | null;
   custom_name: string | null;
+  weekly_budget_cents: number | null;
   monthly_budget_cents: number;
+  has_budget: boolean;
   budget_scope: Scope;
   is_archived: boolean;
 }
@@ -132,6 +134,8 @@ export interface Briefing {
     result_percent: number | null;
   };
   saved_cents: number;
+  /** By the plan; only for this month. */
+  saving_target_cents: number | null;
   essentiality: Record<Essentiality, { cents: number; percent: number }>;
   payslip: {
     net_cents: number;
@@ -191,6 +195,8 @@ export interface Dashboard {
     expected_income: { name: string; date: string; amount_cents: number }[];
     spent_cents: number;
     upcoming_cents: number;
+    saved_cents: number;
+    /** Below zero while money for a bill still has to come back from savings. */
     still_to_save_cents: number;
     free_cents: number;
     days_left: number;
@@ -280,9 +286,93 @@ export interface DocumentData {
   difference_cents: number | null;
 }
 
-export interface Proposal {
+export interface Jar {
+  category_id: number;
+  key: string | null;
+  custom_name: string | null;
+  is_chosen: boolean;
+  /** By the month. Only what was chosen by the week has a weekly amount. */
+  cents: number;
+  weekly_cents: number | null;
+  /** Recurring costs in it, which cannot be chosen. */
+  fixed_cents: number;
+  average_cents: number;
+  suggested_cents: number;
+  is_lowered: boolean;
+  spent_cents: number;
+  left_cents: number;
+  week: { left_cents: number; until: string } | null;
+}
+
+export interface Goal {
+  id: number;
+  name: string;
+  target_cents: number;
+  target_on: string | null;
+  account_id: number | null;
+  saved_cents: number;
+  monthly_cents: number;
+  /** How much more a month it needs to be ready in time. */
+  short_cents: number;
+  ready_on: string | null;
+}
+
+export interface Move {
+  account_id: number | null;
+  account_name: string | null;
+  planned_cents: number;
+  back_cents: number;
+  moved_cents: number;
+  left_cents: number;
+}
+
+export interface Plan {
+  is_started: boolean;
   months_used: number;
-  categories: { category_id: number; key: string | null; proposed_cents: number }[];
+  income: { cents: number; usual_cents: number; is_own: boolean };
+  fixed: {
+    cents: number;
+    lines: {
+      subscription_id: number | null;
+      name: string | null;
+      category_id: number | null;
+      key: string | null;
+      custom_name: string | null;
+      cents: number;
+    }[];
+  };
+  uncategorized_cents: number;
+  bills: {
+    account_id: number | null;
+    lines: {
+      subscription_id: number;
+      name: string;
+      cadence: Cadence;
+      amount_cents: number;
+      monthly_cents: number;
+      next_on: string | null;
+      is_paid: boolean;
+    }[];
+    steady_cents: number;
+    monthly_cents: number;
+    catch_up_name: string | null;
+    saved_cents: number;
+  };
+  jars: Jar[];
+  left_cents: number;
+  shares: { emergency: number; goals: number; leisure: number };
+  emergency: {
+    account_id: number | null;
+    target_cents: number | null;
+    suggested_cents: number;
+    saved_cents: number;
+    monthly_cents: number;
+    ready_on: string | null;
+  };
+  goals: Goal[];
+  leisure_cents: number;
+  set_aside_cents: number;
+  moves: Move[];
 }
 
 export interface Prediction {

@@ -64,7 +64,13 @@ function MonthHero({ data }: { data: Data }) {
     ...(restOfBudget > 0 ? [{ label: t("safe.rest_of_budget"), cents: restOfBudget }] : []),
     { label: t("safe.spent"), cents: -safe.spent_cents },
     { label: t("safe.upcoming"), cents: -safe.upcoming_cents },
-    { label: t("safe.to_save"), cents: -safe.still_to_save_cents },
+    ...(safe.saved_cents
+      ? [{ label: t(safe.saved_cents > 0 ? "safe.saved" : "safe.from_savings"), cents: -safe.saved_cents }]
+      : []),
+    {
+      label: t(safe.still_to_save_cents < 0 ? "safe.comes_back" : "safe.to_save"),
+      cents: -safe.still_to_save_cents,
+    },
   ];
   return (
     <section className="rounded-[36px] bg-surface-1 p-5 md:p-8">
