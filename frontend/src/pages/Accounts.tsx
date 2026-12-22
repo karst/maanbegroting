@@ -1,4 +1,4 @@
-import { Plus, RefreshCw, Upload } from "lucide-react";
+import { CornerDownRight, Plus, RefreshCw, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BankSetup } from "../components/BankSetup";
@@ -20,6 +20,18 @@ import { formatMoment, todayIso } from "../lib/dates";
 import { useAccounts, useApi, useErrorText, useMoney, useSave } from "../lib/hooks";
 import { ACCOUNT_TYPES, type Account, type AccountType, type BankStatus, type Scope } from "../lib/types";
 
+/** Savings right after the account they belong to. */
+function nested(accounts: Account[]): { account: Account; isSub: boolean }[] {
+  const ids = new Set(accounts.map((a) => a.id));
+  const isSub = (a: Account) => a.parent_id !== null && ids.has(a.parent_id);
+  return accounts
+    .filter((a) => !isSub(a))
+    .flatMap((main) => [
+      { account: main, isSub: false },
+      ...accounts.filter((a) => a.parent_id === main.id).map((a) => ({ account: a, isSub: true })),
+    ]);
+}
+
 export function Accounts() {
   const { t } = useTranslation();
   const accounts = useAccounts();
@@ -32,14 +44,17 @@ export function Accounts() {
           {(list) =>
             list.length ? (
               <div className="stack">
-                {list.map((account) => (
+                {nested(list).map(({ account, isSub }) => (
                   <button
                     key={account.id}
                     type="button"
                     onClick={() => setOpen(account)}
-                    className={`flex min-h-16 w-full items-center justify-between gap-4 px-5 py-3 text-left hover:bg-surface-2 ${account.is_archived ? "opacity-55" : ""}`}
+                    className={`flex min-h-16 w-full items-center justify-between gap-4 py-3 pr-5 text-left hover:bg-surface-2 ${isSub ? "pl-6" : "pl-5"} ${account.is_archived ? "opacity-55" : ""}`}
                   >
-                    <span className="min-w-0">
+                    {isSub && (
+                      <CornerDownRight size={18} aria-hidden className="-mr-1 shrink-0 text-ink-3" />
+                    )}
+                    <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{account.name}</span>
                       <span className="block truncate text-sm text-ink-3">
                         {t(`enums.account_type.${account.account_type}`)}, {t(`accounts.${account.tracking_mode}`)}
@@ -187,6 +202,12 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
   const cycle = account?.card_cycle;
   const [periodEnd, setPeriodEnd] = useState(cycle?.own_period_end_day ?? null);
   const [chargeDay, setChargeDay] = useState(cycle?.own_charge_day ?? null);
+  const [parent, setParent] = useState(
+    account?.stands_alone ? "none" : String(account?.parent_account_id ?? ""),
+  );
+  const accounts = useAccounts().data ?? [];
+  const mains = accounts.filter((a) => a.account_type === "personal" || a.account_type === "joint");
+  const automatic = accounts.find((a) => a.id === account?.auto_parent_id);
   const [deleting, setDeleting] = useState(false);
   const needsAlias = type === "savings" || type === "credit_card";
 
@@ -199,6 +220,8 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
         iban: iban.trim() || null,
         match_aliases: aliases.split(",").map((a) => a.trim()).filter(Boolean),
         opening_balance_cents: opening,
+        parent_account_id: type === "savings" && Number(parent) ? Number(parent) : null,
+        stands_alone: type === "savings" && parent === "none",
       };
       if (account) {
         const days = cycle
@@ -246,6 +269,19 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
             value={aliases}
             onChange={(e) => setAliases(e.target.value)}
           />
+        )}
+        {type === "savings" && mains.length > 0 && (
+          <SelectField label={t("accounts.main")} value={parent} onChange={(e) => setParent(e.target.value)}>
+            <option value="">
+              {automatic ? t("accounts.main_auto_name", { name: automatic.name }) : t("accounts.main_auto")}
+            </option>
+            {mains.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+            <option value="none">{t("accounts.main_none")}</option>
+          </SelectField>
         )}
         {cycle && type === "credit_card" && (
           <>

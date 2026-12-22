@@ -275,6 +275,11 @@ class Account(Base):
     card_period_end_day: Mapped[int | None]
     card_charge_day: Mapped[int | None]
     is_archived: Mapped[bool] = mapped_column(default=False)
+    # Savings: the main account it hangs under. Not set by hand: where its money comes from.
+    parent_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL"), index=True
+    )
+    stands_alone: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
     bank_connection: Mapped[BankConnection | None] = relationship(back_populates="accounts")
@@ -389,6 +394,10 @@ class OwnParty(Base):
     name: Mapped[str] = mapped_column(String(255))
     iban: Mapped[str | None] = mapped_column(String(34))
     is_own: Mapped[bool]
+    # Set once it was added to the app. Deleting that account puts it back outside.
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 

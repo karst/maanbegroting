@@ -12,15 +12,44 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.enums import GroupKind, LinkRole, LinkStatus
-from backend.models import OwnParty, Subscription, Transaction, TransferLink, TransferLinkMember
-from backend.services.matcher import BANK_TYPES, clean_iban, party_key, run_matcher, unlink
+from backend.enums import (
+    AccountType,
+    BudgetScope,
+    GroupKind,
+    LinkRole,
+    LinkStatus,
+    TrackingMode,
+)
+from backend.models import (
+    Account,
+    OwnParty,
+    Subscription,
+    Transaction,
+    TransferLink,
+    TransferLinkMember,
+)
+from backend.services.ledger import balance
+from backend.services.matcher import (
+    BANK_TYPES,
+    account_number,
+    clean_iban,
+    party_key,
+    run_matcher,
+    unlink,
+)
 from backend.services.subscription_detector import run_detector
 
 LOOK_BACK = timedelta(days=200)
 NOTABLE_CENTS = 10000
 MAX_SUGGESTIONS = 5
 _SAVINGS = re.compile(r"spaarrekening|savings account", re.I)
+# An account number inside a name, such as V 123-45678.
+_NUMBER = re.compile(r"\b(?:[A-Z][\s.\-]?)?\d(?:[\s.\-]?\d){6,}\b")
+_SCOPES = {
+    AccountType.SAVINGS: BudgetScope.SAVINGS,
+    AccountType.PERSONAL: BudgetScope.SOLO,
+    AccountType.JOINT: BudgetScope.SHARED,
+}
 
 
 @dataclass
@@ -34,7 +63,9 @@ class Suggestion:
 def own_parties(session: Session) -> list[OwnParty]:
     return list(
         session.scalars(
-            select(OwnParty).where(OwnParty.is_own.is_(True)).order_by(OwnParty.name, OwnParty.id)
+            select(OwnParty)
+            .where(OwnParty.is_own.is_(True), OwnParty.account_id.is_(None))
+            .order_by(OwnParty.name, OwnParty.id)
         )
     )
 
@@ -86,6 +117,48 @@ def forget(session: Session, party: OwnParty) -> None:
     session.flush()
     run_matcher(session)
     run_detector(session)
+
+
+def add_account(
+    session: Session,
+    party: OwnParty,
+    name: str,
+    account_type: AccountType,
+    balance_cents: int,
+    today: date,
+) -> Account:
+    """Bring it into the app, with everything that ever moved to and from it."""
+    number = _NUMBER.search(party.name)
+    is_savings = account_type == AccountType.SAVINGS
+    account = Account(
+        name=name,
+        account_type=account_type,
+        budget_scope=_SCOPES[account_type],
+        # Savings follow from the transfers; for a payment account only its own CSV tells.
+        tracking_mode=TrackingMode.SHADOW_LEDGER if is_savings else TrackingMode.CSV_ONLY,
+        iban=party.iban,
+        match_aliases=[account_number(number.group())] if number and not party.iban else [],
+        opening_balance_cents=0,
+    )
+    session.add(account)
+    session.flush()
+    same = [t for t in session.scalars(select(Transaction)) if party_key(t) == party.key]
+    for link in _links(session, same):
+        # What the user unlinked by hand stays unlinked.
+        alone = len(link.members) == 1 and link.transfer_account_id is None
+        if alone and link.status == LinkStatus.CONFIRMED:
+            unlink(session, link)
+            session.delete(link)
+    party.account_id = account.id
+    session.flush()
+    run_matcher(session)
+    if is_savings:
+        account.opening_balance_cents = balance_cents - balance(session, account)
+    else:
+        account.last_reconciled_balance_cents = balance_cents
+        account.last_reconciled_at = today
+    session.flush()
+    return account
 
 
 def _links(session: Session, transactions: list[Transaction]) -> list[TransferLink]:

@@ -10,7 +10,7 @@ counting something twice is visible to the user, silently hiding spending is not
 
 import re
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 
@@ -68,7 +68,12 @@ def run_matcher(session: Session) -> list[TransferLink]:
         select(Transaction).order_by(Transaction.booked_on, Transaction.id)
     ).all()
     free = [t for t in transactions if t.id not in taken]
-    own = set(session.scalars(select(OwnParty.key).where(OwnParty.is_own.is_(True))))
+    own = {
+        key: account_id
+        for key, account_id in session.execute(
+            select(OwnParty.key, OwnParty.account_id).where(OwnParty.is_own.is_(True))
+        )
+    }
     links = [_store(session, p, Origin.DETECTED) for p in find_proposals(free, accounts, own)]
     session.flush()
     return links
@@ -77,10 +82,11 @@ def run_matcher(session: Session) -> list[TransferLink]:
 def find_proposals(
     transactions: Iterable[Transaction],
     accounts: Iterable[Account],
-    own_parties: Collection[str] = (),
+    own_parties: Mapping[str, int | None] | None = None,
 ) -> list[Proposal]:
-    """Pure matching logic; nothing is stored."""
-    matcher = _Matcher(list(transactions), list(accounts), own_parties)
+    """Pure matching logic; nothing is stored. `own_parties` has the account of each party,
+    or None when that is not in the app."""
+    matcher = _Matcher(list(transactions), list(accounts), own_parties or {})
     matcher.match_credit_cards()
     matcher.match_paypal()
     matcher.match_own_accounts()
@@ -212,7 +218,7 @@ class _Matcher:
         self,
         transactions: list[Transaction],
         accounts: list[Account],
-        own_parties: Collection[str],
+        own_parties: Mapping[str, int | None],
     ):
         self._own_parties = own_parties
         self.proposals: list[Proposal] = []
@@ -352,12 +358,13 @@ class _Matcher:
         ]
 
     def _named_account(self, transaction: Transaction) -> Account | None:
-        """The own account a transaction refers to by IBAN or alias."""
+        """The own account a transaction refers to by IBAN or alias, or as the user said."""
         if iban := clean_iban(transaction.counterparty_iban):
             if account := self._by_iban.get(iban):
                 return account
         text = _text(transaction)
-        return next((account for alias, account in self._aliases if alias.search(text)), None)
+        named = next((account for alias, account in self._aliases if alias.search(text)), None)
+        return named or self._account.get(self._own_parties.get(party_key(transaction)))
 
     @staticmethod
     def _pair_up(

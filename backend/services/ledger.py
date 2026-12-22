@@ -5,7 +5,7 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.enums import DiffKind, TrackingMode
+from backend.enums import AccountType, DiffKind, TrackingMode
 from backend.models import Account, AccountReconciliation, Transaction
 
 
@@ -38,6 +38,22 @@ def balance(session: Session, account: Account, until: date | None = None) -> in
     if until:
         change = change.where(Transaction.booked_on <= until)
     return start + (session.scalar(change) or 0)
+
+
+def usual_main_accounts(session: Session) -> dict[int, int]:
+    """Per savings account the payment account it exchanges money with most often."""
+    rows = session.execute(
+        select(Transaction.transfer_account_id, Transaction.account_id)
+        .join(Account, Account.id == Transaction.account_id)
+        .where(
+            Transaction.transfer_account_id.is_not(None),
+            Transaction.is_internal_transfer.is_(True),
+            Account.account_type.in_([AccountType.PERSONAL, AccountType.JOINT]),
+        )
+        .group_by(Transaction.transfer_account_id, Transaction.account_id)
+        .order_by(func.count(), Transaction.account_id.desc())
+    )
+    return {savings: main for savings, main in rows}  # the last one wins
 
 
 def reconcile(

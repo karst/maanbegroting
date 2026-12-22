@@ -45,6 +45,11 @@ export interface Account {
     own_period_end_day: number | null;
     own_charge_day: number | null;
   } | null;
+  /** Savings: the account it is shown under, what that would be by itself, and the choice. */
+  parent_id: number | null;
+  auto_parent_id: number | null;
+  parent_account_id: number | null;
+  stands_alone: boolean;
 }
 
 export interface Transaction {

@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from backend.enums import AccountType, LinkStatus, TransferKind
 from backend.models import Category, Transaction, TransferLink
+from backend.services.matcher import run_matcher
 from backend.tests.factories import account, tx
 from backend.tests.test_csv_import import ING
 from backend.tests.test_doc_parser import PAYSLIP, RECEIPT, make_pdf
@@ -442,3 +443,38 @@ def test_predictions_of_a_month_come_with_their_payments(client, db):
     for far in (add_months(today, 14).isoformat(), "9999-12-31"):
         reply = client.post("/api/predictions/dismissed", json={**body, "date": far})
         assert reply.status_code == 404
+
+
+def test_savings_hang_under_the_account_they_move_money_with(client, db):
+    joint = account(db, AccountType.JOINT)
+    own = account(db)
+    card = account(db, AccountType.CREDIT_CARD)
+    pot = account(db, AccountType.SAVINGS, match_aliases=["X12345678"])
+    quiet = account(db, AccountType.SAVINGS)
+    tx(db, own, "2026-05-01", -100, "To X12345678")
+    tx(db, joint, "2026-05-02", -100, "To X12345678")
+    tx(db, joint, "2026-05-03", 100, "From X12345678")
+    run_matcher(db)
+    db.commit()
+
+    def parent(of):
+        return {a["id"]: a["parent_id"] for a in client.get("/api/accounts").json()}[of.id]
+
+    def patch(**body):
+        return client.patch(f"/api/accounts/{pot.id}", json=body)
+
+    assert [parent(a) for a in (joint, own, card, pot, quiet)] == [None, None, None, joint.id, None]
+    assert patch(parent_account_id=own.id).json()["parent_id"] == own.id
+    assert parent(pot) == own.id
+    assert patch(parent_account_id=None, stands_alone=True).json()["parent_id"] is None
+    assert patch(stands_alone=False).json()["parent_id"] == joint.id
+    for wrong in (pot.id, quiet.id, card.id, 999):
+        assert patch(parent_account_id=wrong).status_code == 422
+    assert patch().json()["auto_parent_id"] == joint.id
+    # Without its main account it falls back to where the money goes.
+    patch(parent_account_id=joint.id)
+    assert client.delete(f"/api/accounts/{joint.id}").status_code == 200
+    assert parent(pot) == own.id
+    body = {"name": "New", "account_type": "savings", "budget_scope": "savings"}
+    body |= {"tracking_mode": "shadow_ledger", "parent_account_id": own.id}
+    assert client.post("/api/accounts", json=body).json()["parent_id"] == own.id

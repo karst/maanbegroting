@@ -454,7 +454,11 @@
     "check_balance": "Saldo controleren",
     "delete": "Rekening verwijderen",
     "deleted": "Rekening verwijderd",
-    "delete_explain": "Ook alle transacties, bonnen en loonstroken van deze rekening verdwijnen. Dit kan niet terug."
+    "delete_explain": "Ook alle transacties, bonnen en loonstroken van deze rekening verdwijnen. Dit kan niet terug.",
+    "main": "Hoort bij",
+    "main_auto": "Automatisch, uit je overboekingen",
+    "main_auto_name": "Automatisch ({{name}})",
+    "main_none": "Staat op zichzelf"
   },
   "check": {
     "explain": "Volgens de app staat er {{amount}} op. Wat zegt je bank?",
@@ -539,7 +543,9 @@
     "not_a_key_file": "Dit is niet het sleutelbestand. Kies het bestand dat eindigt op .pem, dat je na het registreren hebt gedownload.",
     "key_refused": "Enable Banking accepteert dit bestand niet. Heb je je net geregistreerd? Wacht dan een minuut en probeer het opnieuw. Anders hoort het bestand bij een andere of verwijderde registratie.",
     "bank_still_connected": "Ontkoppel eerst je bank.",
-    "set_on_server": "De sleutel is al ingesteld op de server, in het .env-bestand."
+    "set_on_server": "De sleutel is al ingesteld op de server, in het .env-bestand.",
+    "not_a_main_account": "Kies een persoonlijke of gezamenlijke rekening.",
+    "already_in_app": "Deze rekening staat al in de app."
   },
   "predictions": {
     "title": "Nog verwacht deze maand",
@@ -643,7 +649,15 @@
     "undo": "Ongedaan maken",
     "undo_name": "{{name}} is niet mijn eigen rekening",
     "undone": "Dit geld telt weer mee",
-    "not_in_app": "Is de andere kant je eigen rekening, maar staat die niet in deze app? Dan tellen deze en alle andere transacties ermee niet meer mee."
+    "not_in_app": "Is de andere kant je eigen rekening, maar staat die niet in deze app? Dan tellen deze en alle andere transacties ermee niet meer mee.",
+    "add": "Toevoegen aan mijn rekeningen",
+    "add_name": "{{name}} toevoegen aan mijn rekeningen",
+    "add_title": "Toevoegen aan mijn rekeningen",
+    "add_explain": "De rekening krijgt een eigen saldo in de app, met alle eerdere overboekingen ervan en ernaartoe.",
+    "added": "Rekening toegevoegd",
+    "balance_now": "Saldo op dit moment",
+    "balance_savings": "Vanaf nu berekent de app het uit je overboekingen. Rente zit er niet bij, dus controleer het saldo af en toe.",
+    "balance_other": "Importeer hierna een CSV van deze rekening om het saldo kloppend te houden."
   },
   "guide": {
     "progress": "Stap {{step}} van {{total}}",

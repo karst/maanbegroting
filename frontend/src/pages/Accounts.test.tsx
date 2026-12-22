@@ -25,6 +25,10 @@ const card = {
     own_period_end_day: null,
     own_charge_day: 14,
   },
+  parent_id: null,
+  auto_parent_id: null,
+  parent_account_id: null,
+  stands_alone: false,
 };
 
 test("a credit card shows its days, and they can be changed or made automatic again", async () => {
@@ -50,4 +54,39 @@ test("a credit card shows its days, and they can be changed or made automatic ag
     card_period_end_day: 20,
     card_charge_day: null,
   });
+});
+
+test("savings are shown under their main account, which can be changed", async () => {
+  const plain = { ...card, card_cycle: null, account_type: "personal" };
+  const pot = { ...plain, id: 3, name: "Pot", account_type: "savings", parent_id: 1, auto_parent_id: 1 };
+  const server = fakeServer({
+    "GET /api/accounts": [
+      { ...plain, id: 1, name: "Daily" },
+      { ...plain, id: 2, name: "Together", account_type: "joint" },
+      pot,
+    ],
+    "GET /api/bank": { is_configured: false, redirect_url: "https://b.test", connections: [] },
+    "GET /api/own-parties": { own: [], suggested: [] },
+    "PATCH /api/accounts/3": pot,
+  });
+  const user = userEvent.setup();
+  renderWithApp(<Accounts />);
+  await screen.findByRole("button", { name: /Pot/ });
+  const rows = screen.getAllByRole("button", { name: /Daily|Together|Pot/ });
+  expect(rows.map((row) => row.textContent?.match(/Daily|Together|Pot/)?.[0])).toEqual([
+    "Daily",
+    "Pot",
+    "Together",
+  ]);
+  await user.click(rows[1]!);
+  await user.click(screen.getByRole("button", { name: "Edit account" }));
+  screen.getByRole("option", { name: "Automatic (Daily)" });
+  await user.selectOptions(screen.getByLabelText("Belongs to"), "Together");
+  await user.click(screen.getByRole("button", { name: "Save account" }));
+  await waitFor(() =>
+    expect(server.sent("PATCH /api/accounts/3")[0]).toMatchObject({
+      parent_account_id: 2,
+      stands_alone: false,
+    }),
+  );
 });

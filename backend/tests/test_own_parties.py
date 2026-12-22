@@ -6,12 +6,19 @@ import pytest
 from sqlalchemy import select
 
 from backend.enums import AccountType
-from backend.models import Category, TransferLink
+from backend.models import Category, Transaction, TransferLink
 from backend.services.ingest import IncomingTransaction, Source, ingest
 from backend.services.insights import briefing
-from backend.services.matcher import run_matcher
+from backend.services.ledger import balance
+from backend.services.matcher import forget_account, run_matcher, unlink
 from backend.services.outlook import outlook
-from backend.services.own_parties import answer, forget, own_parties, suggestions
+from backend.services.own_parties import (
+    add_account,
+    answer,
+    forget,
+    own_parties,
+    suggestions,
+)
 from backend.tests.factories import account, tx
 
 TODAY = date(2026, 6, 20)
@@ -57,8 +64,6 @@ def test_it_can_be_undone(seeded, acc):
 
 
 def test_an_earlier_unlink_does_not_stand_in_the_way(seeded, acc):
-    from backend.services.matcher import unlink
-
     first = tx(seeded, acc, "2026-05-02", 100000, "T Tester", counterparty_iban=IBAN)
     answer(seeded, first, True)
     unlink(seeded, seeded.scalar(select(TransferLink)))
@@ -132,3 +137,107 @@ def test_a_monthly_transfer_is_no_longer_a_recurring_cost(seeded, acc):
     assert (seeded.scalars(select(Subscription)).all(), last.subscription_id) == ([], None)
     forget(seeded, own_parties(seeded)[0])
     assert len(seeded.scalars(select(Subscription)).all()) == 1
+
+
+def pot(session, acc, name="Oranje spaarrekening X12345678"):
+    """An own account outside the app with 250 euros moved to it and 100 back."""
+    first = tx(session, acc, "2026-05-02", -25000, name)
+    tx(session, acc, "2026-05-09", 10000, name)
+    answer(session, first, True)
+    return own_parties(session)[0]
+
+
+def test_an_own_account_can_be_added_to_the_app(seeded, acc):
+    party = pot(seeded, acc)
+    added = add_account(seeded, party, "Holiday", AccountType.SAVINGS, 90000, TODAY)
+    assert (added.name, added.match_aliases) == ("Holiday", ["X12345678"])
+    assert own_parties(seeded) == []
+    assert {t.transfer_account_id for t in acc_transactions(seeded, acc)} == {added.id}
+    assert net(seeded) == (0, 0)
+    # The balance is today's; what moves later is added, whatever the bank calls it.
+    assert balance(seeded, added) == 90000
+    assert balance(seeded, added, until=date(2026, 5, 1)) == 75000
+    later = [
+        IncomingTransaction(date(2026, 6, 21), -5000, "Oranje spaarrekening X12345678", ""),
+        IncomingTransaction(date(2026, 6, 22), -1000, "To X 123-45678", ""),
+    ]
+    ingest(seeded, acc, later, Source.BANK)
+    assert balance(seeded, added) == 96000
+
+
+def acc_transactions(session, acc):
+    return session.scalars(select(Transaction).where(Transaction.account_id == acc.id)).all()
+
+
+def test_an_account_without_a_number_only_gets_its_own_transactions(seeded, acc):
+    party = pot(seeded, acc, "T Tester")
+    other = tx(seeded, acc, "2026-05-10", -7000, "Gift shop", description="For T Tester")
+    added = add_account(seeded, party, "Other bank", AccountType.SAVINGS, 0, TODAY)
+    assert added.match_aliases == []
+    assert other.transfer_account_id is None
+    assert net(seeded) == (0, 7000)
+
+
+def test_a_payment_account_keeps_the_balance_that_was_given(seeded, acc):
+    first = tx(seeded, acc, "2026-05-02", 100000, "T Tester", counterparty_iban=IBAN)
+    answer(seeded, first, True)
+    added = add_account(
+        seeded, own_parties(seeded)[0], "Other bank", AccountType.PERSONAL, 5000, TODAY
+    )
+    assert (added.iban, first.transfer_account_id) == (IBAN, added.id)
+    ingest(
+        seeded,
+        added,
+        [IncomingTransaction(date(2026, 4, 1), -900, "Shop", "")],
+        Source.CSV,
+    )
+    assert balance(seeded, added) == 5000
+
+
+def test_a_transfer_unlinked_by_hand_stays_that_way(seeded, acc):
+    party = pot(seeded, acc)
+    link = seeded.scalar(select(TransferLink))
+    unlinked = link.members[0].transaction
+    unlink(seeded, link)
+    add_account(seeded, party, "Holiday", AccountType.SAVINGS, 0, TODAY)
+    assert (unlinked.is_internal_transfer, unlinked.transfer_account_id) == (
+        False,
+        None,
+    )
+
+
+def test_deleting_the_added_account_puts_it_back_outside_the_app(seeded, acc):
+    added = add_account(seeded, pot(seeded, acc), "Holiday", AccountType.SAVINGS, 0, TODAY)
+    forget_account(seeded, added)
+    seeded.delete(added)
+    seeded.flush()
+    seeded.expire_all()
+    run_matcher(seeded)
+    assert [p.name for p in own_parties(seeded)] == ["Oranje spaarrekening X12345678"]
+    assert net(seeded) == (0, 0)
+
+
+def test_adding_one_over_http(client, db):
+    acc = account(db)
+    party = pot(db, acc)
+    account(db, iban=IBAN)
+    clash = tx(db, acc, "2026-05-02", 100, "T Tester", counterparty_iban="NL00TEST0000000077")
+    answer(db, clash, True)
+    db.commit()
+    url = f"/api/own-parties/{party.id}/account"
+    body = {"name": "Holiday", "account_type": "savings", "balance_cents": 90000}
+    assert client.post(url, json={**body, "account_type": "paypal"}).status_code == 422
+    made = client.post(url, json=body)
+    assert made.status_code == 201
+    shown = {a["name"]: a for a in client.get("/api/accounts").json()}["Holiday"]
+    assert (shown["id"], shown["balance_cents"]) == (made.json()["id"], 90000)
+    assert (shown["tracking_mode"], shown["budget_scope"]) == (
+        "shadow_ledger",
+        "savings",
+    )
+    assert client.post(url, json=body).status_code == 409
+    (left,) = client.get("/api/own-parties").json()["own"]
+    account(db, iban="NL00TEST0000000077")
+    db.commit()
+    again = client.post(f"/api/own-parties/{left['id']}/account", json=body)
+    assert (again.status_code, again.json()["detail"]) == (409, "iban_already_in_use")

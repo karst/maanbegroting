@@ -14,8 +14,8 @@ from backend.models import Account, AccountReconciliation, Transaction, Transact
 from backend.services.credit_card import statement_cycle
 from backend.services.csv_import import MAPPABLE, CsvError, read_csv
 from backend.services.ingest import Source, ingest
-from backend.services.ledger import balance, reconcile
-from backend.services.matcher import clean_iban, forget_account, run_matcher
+from backend.services.ledger import balance, reconcile, usual_main_accounts
+from backend.services.matcher import BANK_TYPES, clean_iban, forget_account, run_matcher
 
 router = APIRouter(prefix="/api/accounts", tags=["accounts"])
 
@@ -31,6 +31,8 @@ class AccountIn(BaseModel):
     iban: str | None = Field(default=None, max_length=42)
     match_aliases: list[str] = Field(default=[], max_length=20)
     opening_balance_cents: MoneyCents = 0
+    parent_account_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
+    stands_alone: bool = False
 
 
 class AccountPatch(BaseModel):
@@ -42,6 +44,8 @@ class AccountPatch(BaseModel):
     match_aliases: list[str] = Field(default=[], max_length=20)
     opening_balance_cents: MoneyCents = 0
     is_archived: bool = False
+    parent_account_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
+    stands_alone: bool = False
     card_period_end_day: DayOfMonth | None = None
     card_charge_day: DayOfMonth | None = None
 
@@ -72,6 +76,11 @@ class AccountOut(BaseModel):
     is_archived: bool
     balance_cents: int
     card_cycle: CardCycleOut | None
+    # The account it is shown under, and the choices that led to it.
+    parent_id: int | None
+    auto_parent_id: int | None
+    parent_account_id: int | None
+    stands_alone: bool
 
 
 class ReconciliationIn(BaseModel):
@@ -108,7 +117,22 @@ def _out(db: Session, account: Account) -> AccountOut:
             own_period_end_day=account.card_period_end_day,
             own_charge_day=account.card_charge_day,
         )
-    return AccountOut(**values, balance_cents=balance(db, account), card_cycle=cycle)
+    is_savings = account.account_type == AccountType.SAVINGS
+    automatic = usual_main_accounts(db).get(account.id) if is_savings else None
+    chosen = account.parent_account_id if is_savings else None
+    return AccountOut(
+        **values,
+        balance_cents=balance(db, account),
+        card_cycle=cycle,
+        auto_parent_id=automatic,
+        parent_id=None if account.stands_alone else chosen or automatic,
+    )
+
+
+def _check_parent(db: Session, parent_id: int | None) -> None:
+    parent = db.get(Account, parent_id) if parent_id else None
+    if parent_id and (parent is None or parent.account_type not in BANK_TYPES):
+        raise HTTPException(422, "not_a_main_account")
 
 
 def _save(db: Session, account: Account) -> AccountOut:
@@ -130,6 +154,7 @@ def list_accounts(db: Db) -> list[AccountOut]:
 
 @router.post("", status_code=201)
 def create_account(body: AccountIn, db: Db) -> AccountOut:
+    _check_parent(db, body.parent_account_id)
     account = Account(**body.model_dump())
     db.add(account)
     return _save(db, account)
@@ -138,6 +163,7 @@ def create_account(body: AccountIn, db: Db) -> AccountOut:
 @router.patch("/{account_id}")
 def update_account(account_id: RowId, body: AccountPatch, db: Db) -> AccountOut:
     account = found(db, Account, account_id)
+    _check_parent(db, body.parent_account_id)
     for name, value in body.model_dump(exclude_unset=True).items():
         setattr(account, name, value)
     return _save(db, account)

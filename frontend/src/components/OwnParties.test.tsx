@@ -41,3 +41,24 @@ test("a marked account can be undone", async () => {
   await user.click(await screen.findByRole("button", { name: "Other bank is not my own account" }));
   await waitFor(() => expect(server.sent("DELETE /api/own-parties/3")).toHaveLength(1));
 });
+
+test("an own account can be added to the app", async () => {
+  const server = fakeServer({
+    "GET /api/own-parties": list,
+    "POST /api/own-parties/3/account": { id: 9 },
+  });
+  const user = userEvent.setup();
+  renderWithApp(<OwnPartyAccounts />);
+  await user.click(await screen.findByRole("button", { name: "Add Other bank to my accounts" }));
+  const save = screen.getByRole("button", { name: "Add to my accounts" });
+  expect(save.hasAttribute("disabled")).toBe(true);
+  await user.clear(screen.getByLabelText("Name"));
+  await user.type(screen.getByLabelText("Name"), "Holiday");
+  await user.type(screen.getByLabelText(/^Balance right now/), "900");
+  await user.click(save);
+  await waitFor(() =>
+    expect(server.sent("POST /api/own-parties/3/account")).toEqual([
+      { name: "Holiday", account_type: "savings", balance_cents: 90000 },
+    ]),
+  );
+});

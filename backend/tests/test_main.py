@@ -79,7 +79,15 @@ def test_startup_loads_demo_data_only_behind_the_flag(settings, flag, accounts):
 def test_migrations_and_models_describe_the_same_database(app, anonymous):
     with app.state.engine.connect() as connection:
         context = MigrationContext.configure(connection)
-        assert compare_metadata(context, Base.metadata) == []
+        differences = compare_metadata(context, Base.metadata)
+        assert [d for d in differences if d[0] not in ("add_fk", "remove_fk")] == []
+        # Alembic cannot read a foreign key that came with ADD COLUMN; SQLite can.
+        for table in Base.metadata.sorted_tables:
+            rows = connection.execute(text(f"PRAGMA foreign_key_list({table.name})")).mappings()
+            assert {(r["from"], r["table"], r["to"], r["on_delete"]) for r in rows} == {
+                (k.parent.name, k.column.table.name, k.column.name, k.ondelete or "NO ACTION")
+                for k in table.foreign_keys
+            }
         assert connection.scalar(text("SELECT count(*) FROM alembic_version")) == 1
 
 
@@ -155,16 +163,25 @@ def test_updating_from_the_first_version_keeps_the_data(settings):
     with engine.begin() as connection:
         config.attributes["connection"] = connection
         command.upgrade(config, "0001")
-        connection.execute(
-            text(
-                "INSERT INTO login_attempts (client_ip, attempted_at, succeeded)"
-                " VALUES ('keep me', '2026-01-01 00:00:00', 1)"
-            )
-        )
+        for statement in (
+            "INSERT INTO login_attempts (client_ip, attempted_at, succeeded)"
+            " VALUES ('keep me', '2026-01-01 00:00:00', 1)",
+            "INSERT INTO accounts (id, name, account_type, budget_scope, tracking_mode,"
+            " match_aliases, currency, opening_balance_cents, is_archived, created_at)"
+            " VALUES (1, 'Daily', 'personal', 'solo', 'csv_only', '[]', 'EUR', 0, 0,"
+            " '2026-01-01 00:00:00')",
+            "INSERT INTO transactions (account_id, booked_on, amount_cents, counterparty_name,"
+            " description, essentiality, is_checked, is_internal_transfer, created_at)"
+            " VALUES (1, '2026-01-02', -100, 'Shop', '', 'unknown', 0, 0, '2026-01-02 00:00:00')",
+        ):
+            connection.execute(text(statement))
     engine.dispose()
     app = create_app(settings)
     with TestClient(app), app.state.engine.connect() as connection:
         assert connection.scalar(text("SELECT client_ip FROM login_attempts")) == "keep me"
+        assert connection.scalar(text("SELECT count(*) FROM accounts")) == 1
+        assert connection.scalar(text("SELECT count(*) FROM transactions")) == 1
+        assert connection.scalar(text("PRAGMA foreign_keys")) == 1
 
 
 def test_an_update_looks_at_existing_transactions_again(settings):

@@ -454,7 +454,11 @@
     "check_balance": "Check balance",
     "delete": "Delete account",
     "deleted": "Account deleted",
-    "delete_explain": "All transactions, receipts and payslips of this account disappear too. This cannot be undone."
+    "delete_explain": "All transactions, receipts and payslips of this account disappear too. This cannot be undone.",
+    "main": "Belongs to",
+    "main_auto": "Automatic, from your transfers",
+    "main_auto_name": "Automatic ({{name}})",
+    "main_none": "Stands on its own"
   },
   "check": {
     "explain": "The app expects a balance of {{amount}}. What does your bank say?",
@@ -539,7 +543,9 @@
     "not_a_key_file": "This is not the key file. Choose the file that ends in .pem, which you downloaded after registering.",
     "key_refused": "Enable Banking does not accept this file. Did you just register? Then wait a minute and try again. Otherwise the file belongs to another or a deleted registration.",
     "bank_still_connected": "Disconnect your bank first.",
-    "set_on_server": "The key is already set on the server, in the .env file."
+    "set_on_server": "The key is already set on the server, in the .env file.",
+    "not_a_main_account": "Choose a personal or joint account.",
+    "already_in_app": "This account is already in the app."
   },
   "predictions": {
     "title": "Still expected this month",
@@ -643,7 +649,15 @@
     "undo": "Undo",
     "undo_name": "{{name}} is not my own account",
     "undone": "This money counts again",
-    "not_in_app": "Is the other side your own account, but not in this app? Then this and all other transactions with it no longer count."
+    "not_in_app": "Is the other side your own account, but not in this app? Then this and all other transactions with it no longer count.",
+    "add": "Add to my accounts",
+    "add_name": "Add {{name}} to my accounts",
+    "add_title": "Add to my accounts",
+    "add_explain": "It gets its own balance in the app, with all earlier transfers to and from it.",
+    "added": "Account added",
+    "balance_now": "Balance right now",
+    "balance_savings": "From here on the app calculates it from your transfers. Interest is not included, so check the balance now and then.",
+    "balance_other": "After this, import a CSV of this account to keep the balance right."
   },
   "guide": {
     "progress": "Step {{step}} of {{total}}",
