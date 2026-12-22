@@ -15,7 +15,7 @@ export function formatCents(
     maximumFractionDigits: options.whole ? 0 : 2,
     minimumFractionDigits: options.whole ? 0 : 2,
     signDisplay: options.sign ? "exceptZero" : "auto",
-  }).format(cents / 100);
+  }).format((cents || 0) / 100); // `|| 0` turns -0 into 0
 }
 
 /** Accepts 1.234,56 and 1,234.56. Returns null when it is not an amount. */

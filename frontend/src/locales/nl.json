@@ -168,17 +168,20 @@
     "short_explain_one": "Je verwachte uitgaven zijn hoger dan je inkomen. Nog 1 dag te gaan.",
     "short_explain_other": "Je verwachte uitgaven zijn hoger dan je inkomen. Nog {{count}} dagen te gaan.",
     "how": "Zo is dit berekend",
-    "income": "Inkomen deze maand",
     "spent": "Al uitgegeven",
     "upcoming": "Vaste lasten die nog komen",
     "to_save": "Nog opzij te zetten",
-    "left": "Blijft over"
+    "left": "Blijft over",
+    "received": "Ontvangen deze maand",
+    "expected": "{{name}}, verwacht {{date}}",
+    "rest_of_budget": "Rest van je begrote inkomen"
   },
   "month": {
     "label": "Uitgaven per dag deze maand",
     "spent": "{{amount}} uitgegeven",
     "may_spend": "{{amount}} te besteden",
-    "expected": "{{name}} verwacht ({{amount}})"
+    "expected": "{{name}} verwacht ({{amount}})",
+    "income": "{{name}} komt binnen ({{amount}})"
   },
   "inbox": {
     "title": "Even checken",

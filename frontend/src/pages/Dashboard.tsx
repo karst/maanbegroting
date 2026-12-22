@@ -48,12 +48,19 @@ function Welcome() {
 }
 
 function MonthHero({ data }: { data: Data }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const money = useMoney();
   const safe = data.safe_to_spend;
   const short = safe.free_cents < 0;
+  const expected = safe.expected_income.reduce((sum, e) => sum + e.amount_cents, 0);
+  const restOfBudget = safe.income_cents - safe.received_cents - expected;
   const sums = [
-    { label: t("safe.income"), cents: safe.income_cents },
+    { label: t("safe.received"), cents: safe.received_cents },
+    ...safe.expected_income.map((e) => ({
+      label: t("safe.expected", { name: e.name, date: formatDay(e.date, i18n.language) }),
+      cents: e.amount_cents,
+    })),
+    ...(restOfBudget > 0 ? [{ label: t("safe.rest_of_budget"), cents: restOfBudget }] : []),
     { label: t("safe.spent"), cents: -safe.spent_cents },
     { label: t("safe.upcoming"), cents: -safe.upcoming_cents },
     { label: t("safe.to_save"), cents: -safe.still_to_save_cents },
@@ -85,8 +92,8 @@ function MonthHero({ data }: { data: Data }) {
           <ChevronRight size={18} className="transition-transform group-open:rotate-90" />
         </summary>
         <dl className="mt-2 grid max-w-md gap-2">
-          {sums.map((sum) => (
-            <div key={sum.label} className="flex justify-between gap-4">
+          {sums.map((sum, index) => (
+            <div key={index} className="flex justify-between gap-4">
               <dt className="text-ink-2">{sum.label}</dt>
               <dd>
                 <Amount cents={sum.cents} />

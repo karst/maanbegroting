@@ -31,6 +31,7 @@ from backend.models import (
     Transaction,
     TransactionAttachment,
 )
+from backend.services.income import expected_income
 from backend.services.subscription_detector import RULES, normalize_counterparty
 
 FIXED_GROUPS = {"fixed_costs", "subscriptions"}
@@ -229,11 +230,15 @@ def _active_subscriptions(session: Session) -> list[Subscription]:
     ]
 
 
-def safe_to_spend(session: Session, today: date) -> dict[str, int]:
+def safe_to_spend(session: Session, today: date) -> dict[str, Any]:
     start = today.replace(day=1)
     end = _last_day(start)
     totals = _Totals(_transactions(session, start, end), _kinds(session))
-    income = max(_budget_total(session, GroupKind.INCOME), totals.income)
+    incoming = expected_income(session, today, end)
+    income = max(
+        _budget_total(session, GroupKind.INCOME),
+        totals.income + sum(e.amount_cents for e in incoming),
+    )
 
     expected: dict[int | None, int] = defaultdict(int)
     for subscription in _active_subscriptions(session):
@@ -255,6 +260,10 @@ def safe_to_spend(session: Session, today: date) -> dict[str, int]:
     days_left = (end - today).days + 1
     return {
         "income_cents": income,
+        "received_cents": totals.income,
+        "expected_income": [
+            {"name": e.name, "date": e.on, "amount_cents": e.amount_cents} for e in incoming
+        ],
         "spent_cents": totals.expense,
         "upcoming_cents": upcoming,
         "still_to_save_cents": still_to_save,
@@ -265,7 +274,7 @@ def safe_to_spend(session: Session, today: date) -> dict[str, int]:
 
 
 def month_calendar(session: Session, today: date) -> list[dict[str, Any]]:
-    """Every day of this month: what was spent, and which charges are still expected."""
+    """Every day of this month: what was spent, and what is still expected to go out and come in."""
     start = today.replace(day=1)
     end = _last_day(start)
     spent: dict[date, int] = defaultdict(int)
@@ -276,8 +285,19 @@ def month_calendar(session: Session, today: date) -> list[dict[str, Any]]:
     for s in _active_subscriptions(session):
         if s.next_expected_on:
             expected[s.next_expected_on].append({"name": s.name, "amount_cents": s.amount_cents})
+    income: dict[date, list[dict[str, Any]]] = defaultdict(list)
+    for e in expected_income(session, today, end):
+        income[e.on].append({"name": e.name, "amount_cents": e.amount_cents})
     days = (start + timedelta(days=n) for n in range(end.day))
-    return [{"date": d, "spent_cents": spent[d], "expected": expected[d]} for d in days]
+    return [
+        {
+            "date": d,
+            "spent_cents": spent[d],
+            "expected": expected[d],
+            "expected_income": income[d],
+        }
+        for d in days
+    ]
 
 
 def trend(session: Session, period: str, months: int = 6) -> list[dict[str, Any]]:

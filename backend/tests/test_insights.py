@@ -255,7 +255,12 @@ def test_month_calendar_has_every_day_with_spending_and_expected_charges(seeded,
     sub(seeded, "Late", 100, "2026-04-05")  # expected before today, not seen yet
     days = month_calendar(seeded, TODAY)
     assert len(days) == 30
-    assert days[1] == {"date": date(2026, 4, 2), "spent_cents": 1500, "expected": []}
+    assert days[1] == {
+        "date": date(2026, 4, 2),
+        "spent_cents": 1500,
+        "expected": [],
+        "expected_income": [],
+    }
     assert days[2]["spent_cents"] == days[3]["spent_cents"] == 0
     assert days[19]["expected"] == [{"name": "Music", "amount_cents": 999}]
     assert days[4]["expected"] == [{"name": "Late", "amount_cents": 100}]

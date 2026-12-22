@@ -31,3 +31,7 @@ test("shows euros the Dutch and the English way", () => {
   expect(formatCents(123456, "en")).toBe("€1,234.56");
   expect(formatCents(123456, "en", { whole: true })).toBe("€1,235");
 });
+
+test("nothing is shown as zero, never as minus zero", () => {
+  expect(formatCents(-0, "en")).toBe("€0.00");
+});

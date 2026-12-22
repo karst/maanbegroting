@@ -48,6 +48,9 @@ export function MonthStrip({
   for (const e of day.expected) {
     parts.push(t("month.expected", { name: e.name, amount: money(e.amount_cents) }));
   }
+  for (const e of day.expected_income) {
+    parts.push(t("month.income", { name: e.name, amount: money(e.amount_cents) }));
+  }
   const reading = `${formatDay(day.date, i18n.language, true)}: ${parts.join(", ")}`;
 
   return (
@@ -73,6 +76,9 @@ export function MonthStrip({
           const clipped = !future && cents > top;
           return (
             <div key={d.date} className="relative flex h-full flex-1 flex-col justify-end px-[1.5px] md:px-[3px]">
+              {d.expected_income.length > 0 && (
+                <span className="mx-auto mb-1 size-1.5 shrink-0 rounded-full bg-good md:size-2" />
+              )}
               {d.expected.length > 0 && (
                 <span className="mx-auto mb-1 size-1.5 shrink-0 rounded-full bg-warn md:size-2" />
               )}

@@ -136,12 +136,15 @@ export interface CalendarDay {
   date: string;
   spent_cents: number;
   expected: { name: string; amount_cents: number }[];
+  expected_income: { name: string; amount_cents: number }[];
 }
 
 export interface Dashboard {
   today: string;
   safe_to_spend: {
     income_cents: number;
+    received_cents: number;
+    expected_income: { name: string; date: string; amount_cents: number }[];
     spent_cents: number;
     upcoming_cents: number;
     still_to_save_cents: number;

@@ -20,6 +20,8 @@ const home = {
     today: "2026-04-10",
     safe_to_spend: {
       income_cents: 0,
+      received_cents: 0,
+      expected_income: [],
       spent_cents: 0,
       upcoming_cents: 0,
       still_to_save_cents: 0,
@@ -197,4 +199,28 @@ test("logging out asks for a login and fetches nothing else", async () => {
   await screen.findByRole("button", { name: "Log in" });
   const after = server.calls.slice(server.calls.findIndex((c) => c.key === "POST /api/auth/logout"));
   expect(after.map((c) => c.key)).toEqual(["POST /api/auth/logout", "GET /api/auth/status"]);
+});
+
+test("the calculation shows income that still has to come", async () => {
+  const safe = {
+    ...home["GET /api/dashboard"].safe_to_spend,
+    income_cents: 280000,
+    received_cents: 180000,
+    expected_income: [
+      { name: "Employer", date: "2026-04-15", amount_cents: 50000 },
+      { name: "Employer", date: "2026-04-22", amount_cents: 50000 },
+    ],
+    free_cents: 280000,
+  };
+  fakeServer({
+    ...home,
+    "GET /api/auth/status": status(true, true),
+    "GET /api/accounts": [{ id: 1, name: "Daily" }],
+    "GET /api/dashboard": { ...home["GET /api/dashboard"], safe_to_spend: safe },
+  });
+  render(<App />);
+  await screen.findByText("Received this month");
+  expect(screen.getAllByText(/Employer, expected/)).toHaveLength(2);
+  screen.getByText("€1,800.00");
+  expect(screen.queryByText("Rest of your budgeted income")).toBeNull();
 });

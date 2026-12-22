@@ -168,17 +168,20 @@
     "short_explain_one": "Your expected spending is higher than your income. 1 day to go.",
     "short_explain_other": "Your expected spending is higher than your income. {{count}} days to go.",
     "how": "How this is calculated",
-    "income": "Income this month",
     "spent": "Already spent",
     "upcoming": "Fixed costs still to come",
     "to_save": "Still to set aside",
-    "left": "Left over"
+    "left": "Left over",
+    "received": "Received this month",
+    "expected": "{{name}}, expected {{date}}",
+    "rest_of_budget": "Rest of your budgeted income"
   },
   "month": {
     "label": "Spending per day this month",
     "spent": "{{amount}} spent",
     "may_spend": "{{amount}} to spend",
-    "expected": "{{name}} expected ({{amount}})"
+    "expected": "{{name}} expected ({{amount}})",
+    "income": "{{name}} coming in ({{amount}})"
   },
   "inbox": {
     "title": "Quick check",
