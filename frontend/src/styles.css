@@ -97,6 +97,8 @@
   /* A list reads as one shape: round outside, tight inside. */
   .stack {
     display: grid;
+    /* Without this a long name makes the row, and then the page, wider than the screen. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 3px;
   }
   .stack > * {
@@ -133,6 +135,7 @@
   }
 
   dialog.sheet {
+    overflow-wrap: anywhere;
     position: fixed;
     inset: auto 0 0 0;
     width: 100%;

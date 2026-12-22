@@ -91,7 +91,7 @@ export function Chips<T extends string>({
           className={`min-h-10 shrink-0 px-4 text-sm font-medium transition-[border-radius,background-color] duration-200 ${
             value === option.value
               ? "rounded-[12px] bg-primary-box text-on-primary-box"
-              : "rounded-[20px] bg-surface-2 text-ink-2 hover:bg-surface-3"
+              : "rounded-[20px] bg-surface-2 text-ink-2 hover:bg-surface-3 in-[dialog]:bg-surface-3 in-[dialog]:hover:bg-line"
           }`}
         >
           {option.label}
