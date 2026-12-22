@@ -9,7 +9,7 @@ from datetime import date, datetime
 from backend.models import Account
 from backend.money import parse_cents
 from backend.services.ingest import IncomingTransaction
-from backend.services.matcher import clean_iban
+from backend.services.matcher import account_number
 
 # Our field -> column names it is known by, in order of preference.
 _KNOWN_COLUMNS = {
@@ -103,8 +103,8 @@ def _find_columns(headers: list[str], mapping: Mapping[str, str] | None) -> dict
 
 def _is_own_account(value: str, account: Account) -> bool:
     known = [account.iban, *account.match_aliases]
-    identifiers = {clean_iban(k) for k in known if k}
-    return not value or not identifiers or clean_iban(value) in identifiers
+    identifiers = {account_number(k) for k in known if k}
+    return not value or not identifiers or account_number(value) in identifiers
 
 
 def _parse_date(text: str) -> date:

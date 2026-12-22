@@ -40,8 +40,11 @@ def test_reads_the_older_comma_separated_ing_export(checking):
     assert len(read_csv(ING.replace('";"', '","').encode(), checking).rows) == 2
 
 
-def test_reads_an_ing_savings_export(session):
-    savings = account(session, AccountType.SAVINGS, match_aliases=["H 123-45678"])
+@pytest.mark.parametrize("alias", ["H 123-45678", "H12345678"])
+def test_reads_an_ing_savings_export(session, alias):
+    savings = account(
+        session, AccountType.SAVINGS, iban="NL00TEST0000000009", match_aliases=[alias]
+    )
     (row,) = read_csv(ING_SAVINGS.encode(), savings).rows
     assert row.amount_cents == 20000
 

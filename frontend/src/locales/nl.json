@@ -365,7 +365,7 @@
     "kind": "Soort rekening",
     "iban_hint": "Hiermee herkent de app overboekingen tussen je eigen rekeningen.",
     "aliases": "Zo staat de rekening op je afschrift",
-    "aliases_savings": "Bijvoorbeeld het nummer van je spaarrekening. Meerdere? Gebruik komma's.",
+    "aliases_savings": "Het nummer van je spaarrekening, bijvoorbeeld V 123-45678. Met of zonder spaties en streepjes maakt niet uit. Meerdere? Gebruik komma's.",
     "aliases_card": "De naam bij de maandelijkse incasso, bijvoorbeeld van je kaartuitgever. Meerdere? Gebruik komma's.",
     "opening": "Beginsaldo",
     "opening_hint": "Het saldo vóór de eerste transactie in de app.",

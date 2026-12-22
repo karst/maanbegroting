@@ -174,6 +174,20 @@ def clean_iban(iban: str | None) -> str:
     return re.sub(r"\s", "", iban or "").upper()
 
 
+def account_number(text: str | None) -> str:
+    """An IBAN or account number without its spaces, dashes and dots."""
+    return re.sub(r"[\s.\-]", "", text or "").upper()
+
+
+def _alias_pattern(alias: str) -> re.Pattern[str]:
+    if re.search(r"\d", alias):
+        # Banks print one number in several ways: V 123-45678 is also V12345678.
+        body = r"[\s.\-]?".join(map(re.escape, account_number(alias)))
+    else:
+        body = re.escape(alias.strip())
+    return re.compile(rf"(?<!\w){body}(?!\w)", re.I)
+
+
 def _text(transaction: Transaction) -> str:
     return f"{transaction.counterparty_name} {transaction.description}"
 
@@ -187,10 +201,10 @@ class _Matcher:
         self._by_iban = {clean_iban(a.iban): a for a in accounts if a.iban}
         # Whole words only: the alias "ICS" must not match "Basics".
         self._aliases = [
-            (re.compile(rf"(?<!\w){re.escape(alias.strip())}(?!\w)", re.I), account)
+            (_alias_pattern(alias), account)
             for account in accounts
             for alias in account.match_aliases
-            if alias.strip()
+            if account_number(alias)
         ]
 
     # --- Stages ---

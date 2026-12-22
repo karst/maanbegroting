@@ -228,3 +228,20 @@ def test_manual_link_refuses_a_transaction_that_is_already_linked(session, check
     run_matcher(session)
     with pytest.raises(ValueError, match="already linked"):
         link_manually(session, TransferKind.OWN_ACCOUNTS, {out: LinkRole.OUTGOING})
+
+
+@pytest.mark.parametrize("alias", ["H 123-45678", "H12345678", "h 123 45678"])
+@pytest.mark.parametrize("printed", ["H12345678", "H 123-45678", "H 123.45678"])
+def test_account_number_matches_however_it_is_written(session, checking, alias, printed):
+    savings = account(session, AccountType.SAVINGS, iban=SAVINGS_IBAN, match_aliases=[alias])
+    out = tx(session, checking, "2026-03-01", -100, f"Oranje spaarrekening {printed}")
+    run_matcher(session)
+    assert out.is_internal_transfer and out.transfer_account_id == savings.id
+
+
+@pytest.mark.parametrize("printed", ["H123456789", "XH12345678", "H12345679"])
+def test_longer_or_different_account_numbers_do_not_match(session, checking, printed):
+    account(session, AccountType.SAVINGS, match_aliases=["H 123-45678"])
+    out = tx(session, checking, "2026-03-01", -100, f"Oranje spaarrekening {printed}")
+    run_matcher(session)
+    assert not out.is_internal_transfer

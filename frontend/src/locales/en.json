@@ -365,7 +365,7 @@
     "kind": "Kind of account",
     "iban_hint": "This lets the app recognise transfers between your own accounts.",
     "aliases": "How your statement names this account",
-    "aliases_savings": "For example your savings account number. More than one? Use commas.",
+    "aliases_savings": "Your savings account number, for example V 123-45678. Spaces and dashes don't matter. More than one? Use commas.",
     "aliases_card": "The name on the monthly debit, for example your card issuer. More than one? Use commas.",
     "opening": "Opening balance",
     "opening_hint": "The balance before the first transaction in the app.",
