@@ -516,8 +516,6 @@
   },
   "predictions": {
     "title": "Nog verwacht deze maand",
-    "hide": "Verbergen",
-    "show": "Toon {{n}}",
     "expected": "Verwacht {{date}}",
     "late": "Verwacht {{date}}, nog niet gezien",
     "remove": "{{name}} op {{date}} gaat niet door",
@@ -586,6 +584,8 @@
     "confirm_files_one": "1 afschrift toevoegen",
     "confirm_files_other": "{{count}} afschriften toevoegen",
     "added_one": "Creditcardafschrift toegevoegd",
-    "added_other": "{{count}} creditcardafschriften toegevoegd"
+    "added_other": "{{count}} creditcardafschriften toegevoegd",
+    "needed": "Afschrift nodig",
+    "short": "{{amount}} tot nu toe"
   }
 }

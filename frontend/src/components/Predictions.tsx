@@ -1,22 +1,13 @@
-import { Eye, EyeOff, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../lib/api";
 import { currentPeriod, formatDay, formatPeriod } from "../lib/dates";
 import { useAccounts, useApi, useCategories, useCategoryName, useSave } from "../lib/hooks";
 import type { AccountType, Prediction, PredictionList } from "../lib/types";
+import { Drawer } from "./Drawer";
 import { PredictionSheet } from "./PredictionSheet";
 import { Amount, Button, Empty, IconButton } from "./ui";
-
-const STORAGE_KEY = "predictions-hidden";
-
-function wasHidden(): boolean {
-  try {
-    return localStorage.getItem(STORAGE_KEY) === "yes";
-  } catch {
-    return false; // storage can be blocked
-  }
-}
 
 export const whenKey = (p: Prediction) =>
   p.is_late
@@ -38,7 +29,6 @@ export function Predictions({
   const accounts = useAccounts();
   const groups = useCategories();
   const nameOf = useCategoryName();
-  const [hidden, setHidden] = useState(wasHidden);
   const [open, setOpen] = useState<string | null>(null);
   const remove = useSave(
     (p: Prediction) => api("/predictions/dismissed", "POST", { source: p.source, date: p.date }),
@@ -74,103 +64,89 @@ export function Predictions({
   const keyOf = (p: Prediction) => `${p.source} ${p.date}`;
   const opened = items.find((p) => keyOf(p) === open);
 
-  const toggle = () => {
-    setHidden(!hidden);
-    try {
-      localStorage.setItem(STORAGE_KEY, hidden ? "no" : "yes");
-    } catch {
-      // not remembered, but it still works now
-    }
-  };
-
   return (
-    <section>
-      <div className="mb-2 flex items-center justify-between gap-3 px-2">
-        <h2 className="text-xl">
-          {isLater
+    <>
+      <Drawer
+        name="predictions"
+        title={
+          isLater
             ? t("predictions.title_later", { month: formatPeriod(period, i18n.language) })
-            : t(isPast ? "predictions.title_past" : "predictions.title")}
-        </h2>
-        <Button look="text" small className="-mr-2" onClick={toggle} aria-expanded={!hidden}>
-          {hidden ? <Eye size={18} aria-hidden /> : <EyeOff size={18} aria-hidden />}
-          {hidden ? t("predictions.show", { n: items.length }) : t("predictions.hide")}
-        </Button>
-      </div>
-      {!hidden && (
-        <>
-          <ul className="grid grid-cols-1 gap-1.5">
-            {items.map((p) => {
-              const date = formatDay(p.date, i18n.language);
-              return (
-                <li
-                  key={keyOf(p)}
-                  className="flex min-h-16 items-center rounded-[20px] border-2 border-dashed border-line pr-1.5"
+            : t(isPast ? "predictions.title_past" : "predictions.title")
+        }
+        summary={items.length || undefined}
+      >
+        <ul className="grid grid-cols-1 gap-1.5">
+          {items.map((p) => {
+            const date = formatDay(p.date, i18n.language);
+            return (
+              <li
+                key={keyOf(p)}
+                className="flex min-h-16 items-center rounded-[20px] border-2 border-dashed border-line pr-1.5"
+              >
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setOpen(keyOf(p))}
+                  className="flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-[18px] py-2 pr-1 pl-4.5 text-left hover:bg-surface-1"
                 >
-                  <button
-                    type="button"
-                    aria-haspopup="dialog"
-                    onClick={() => setOpen(keyOf(p))}
-                    className="flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-[18px] py-2 pr-1 pl-4.5 text-left hover:bg-surface-1"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium text-ink-2">{p.name}</span>
-                      {groups.data && (
-                        <span
-                          className={`block truncate text-sm ${p.category_id || isCard(p) ? "text-ink-2" : "text-warn"}`}
-                        >
-                          {categoryOf(p)}
-                        </span>
-                      )}
-                      <span className={`block text-sm ${p.is_late ? "text-warn" : "text-ink-3"}`}>
-                        {t(whenKey(p), { date })}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-ink-2">{p.name}</span>
+                    {groups.data && (
+                      <span
+                        className={`block truncate text-sm ${p.category_id || isCard(p) ? "text-ink-2" : "text-warn"}`}
+                      >
+                        {categoryOf(p)}
                       </span>
+                    )}
+                    <span className={`block text-sm ${p.is_late ? "text-warn" : "text-ink-3"}`}>
+                      {t(whenKey(p), { date })}
                     </span>
-                    <Amount
-                      cents={p.amount_cents}
-                      sign={p.amount_cents > 0}
-                      className={p.amount_cents > 0 ? "text-good" : "text-ink-2"}
-                    />
-                  </button>
-                  <IconButton
-                    label={t("predictions.remove", { name: p.name, date })}
-                    disabled={remove.isPending}
-                    onClick={() => remove.mutate(p)}
+                  </span>
+                  <Amount
+                    cents={p.amount_cents}
+                    sign={p.amount_cents > 0}
+                    className={p.amount_cents > 0 ? "text-good" : "text-ink-2"}
+                  />
+                </button>
+                <IconButton
+                  label={t("predictions.remove", { name: p.name, date })}
+                  disabled={remove.isPending}
+                  onClick={() => remove.mutate(p)}
+                >
+                  <X size={20} />
+                </IconButton>
+              </li>
+            );
+          })}
+        </ul>
+        {removed.length > 0 && (
+          <details className="mt-1 px-2">
+            <summary className="flex min-h-11 w-fit items-center text-sm font-medium text-ink-2">
+              {t("predictions.removed", { count: removed.length })}
+            </summary>
+            <ul className="grid grid-cols-1">
+              {removed.map((p) => (
+                <li key={p.id} className="flex min-h-12 items-center gap-3">
+                  <span className="min-w-0 flex-1 text-ink-3">
+                    <s className="block truncate">{p.name}</s>
+                    <span className="block text-sm">{formatDay(p.date, i18n.language)}</span>
+                  </span>
+                  <Amount cents={p.amount_cents} className="text-ink-3" />
+                  <Button
+                    look="text"
+                    small
+                    aria-label={t("predictions.restore_name", { name: p.name })}
+                    disabled={restore.isPending}
+                    onClick={() => restore.mutate(p.id)}
                   >
-                    <X size={20} />
-                  </IconButton>
+                    {t("predictions.restore")}
+                  </Button>
                 </li>
-              );
-            })}
-          </ul>
-          {removed.length > 0 && (
-            <details className="mt-1 px-2">
-              <summary className="flex min-h-11 w-fit items-center text-sm font-medium text-ink-2">
-                {t("predictions.removed", { count: removed.length })}
-              </summary>
-              <ul className="grid grid-cols-1">
-                {removed.map((p) => (
-                  <li key={p.id} className="flex min-h-12 items-center gap-3">
-                    <span className="min-w-0 flex-1 text-ink-3">
-                      <s className="block truncate">{p.name}</s>
-                      <span className="block text-sm">{formatDay(p.date, i18n.language)}</span>
-                    </span>
-                    <Amount cents={p.amount_cents} className="text-ink-3" />
-                    <Button
-                      look="text"
-                      small
-                      aria-label={t("predictions.restore_name", { name: p.name })}
-                      disabled={restore.isPending}
-                      onClick={() => restore.mutate(p.id)}
-                    >
-                      {t("predictions.restore")}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </>
-      )}
+              ))}
+            </ul>
+          </details>
+        )}
+      </Drawer>
       {opened && (
         <PredictionSheet
           prediction={opened}
@@ -179,6 +155,6 @@ export function Predictions({
           onClose={() => setOpen(null)}
         />
       )}
-    </section>
+    </>
   );
 }

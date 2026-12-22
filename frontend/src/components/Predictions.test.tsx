@@ -62,11 +62,11 @@ test("hiding is remembered", async () => {
   });
   const user = userEvent.setup();
   const first = renderWithApp(<Predictions period="2026-12" accountType={null} />);
-  await user.click(await screen.findByRole("button", { name: "Hide" }));
+  await user.click(await screen.findByRole("button", { name: "Still expected this month" }));
   expect(screen.queryByText("Employer")).toBeNull();
   first.unmount();
   renderWithApp(<Predictions period="2026-12" accountType={null} />);
-  await user.click(await screen.findByRole("button", { name: "Show 2" }));
+  await user.click(await screen.findByRole("button", { name: /Still expected this month\s*2/ }));
   await screen.findByText("Employer");
 });
 

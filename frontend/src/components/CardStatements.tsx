@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { formatDay } from "../lib/dates";
 import { useApi, useErrorText, useMoney, useSave } from "../lib/hooks";
 import type { CardMonth, CardStatement, Transaction } from "../lib/types";
+import { Drawer } from "./Drawer";
 import { Amount, Button, Checkbox, Note, Sheet } from "./ui";
 
 interface Range {
@@ -32,12 +33,25 @@ export function CardStatements({ period }: { period: string }) {
   const { settlements, current } = month.data;
   if (!settlements.length && !current) return null;
   const day = (iso: string) => formatDay(iso, i18n.language);
+  const isMissing = settlements.some((s) => !s.has_statement);
 
   return (
-    <section>
-      <h2 className="mb-2 flex items-center gap-2 px-2 text-xl">
-        <CreditCard size={20} aria-hidden /> {t("card.title")}
-      </h2>
+    <Drawer
+      name="card"
+      startsOpen={isMissing}
+      title={
+        <>
+          <CreditCard size={20} className="shrink-0" aria-hidden /> {t("card.title")}
+        </>
+      }
+      summary={
+        isMissing ? (
+          <span className="text-warn">{t("card.needed")}</span>
+        ) : (
+          current?.seen_until && t("card.short", { amount: money(current.spent_cents) })
+        )
+      }
+    >
       <div className="stack">
         {settlements.map((s) => {
           const amount = money(-s.transaction.amount_cents);
@@ -87,7 +101,7 @@ export function CardStatements({ period }: { period: string }) {
           </div>
         )}
       </div>
-    </section>
+    </Drawer>
   );
 }
 

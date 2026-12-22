@@ -516,8 +516,6 @@
   },
   "predictions": {
     "title": "Still expected this month",
-    "hide": "Hide",
-    "show": "Show {{n}}",
     "expected": "Expected {{date}}",
     "late": "Expected {{date}}, not seen yet",
     "remove": "{{name}} on {{date}} is not happening",
@@ -586,6 +584,8 @@
     "confirm_files_one": "Add 1 statement",
     "confirm_files_other": "Add {{count}} statements",
     "added_one": "Credit card statement added",
-    "added_other": "{{count}} credit card statements added"
+    "added_other": "{{count}} credit card statements added",
+    "needed": "Statement needed",
+    "short": "{{amount}} so far"
   }
 }

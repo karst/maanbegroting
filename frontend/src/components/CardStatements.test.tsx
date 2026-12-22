@@ -99,7 +99,11 @@ test("keeps count of the running period", async () => {
     },
   });
   renderWithApp(<CardStatements period="2026-03" />);
-  await screen.findByText("€1,070.00 on 5 Mar: statement added");
+  // Nothing is needed, so it starts closed with only the amount.
+  const drawer = await screen.findByRole("button", { name: /Credit card\s*€45.00 so far/ });
+  expect(screen.queryByRole("button", { name: "Update overview" })).toBeNull();
+  await userEvent.setup().click(drawer);
+  screen.getByText("€1,070.00 on 5 Mar: statement added");
   screen.getByText("€45.00");
   screen.getByText("From 4 Mar up to 9 Mar. Charged around 7 Apr.");
   screen.getByRole("button", { name: "Update overview" });
@@ -166,4 +170,16 @@ test("a different statement of the same period only replaces when chosen", async
   await user.click(screen.getByRole("button", { name: "Add 2 purchases" }));
   await waitFor(() => expect(server.sent("POST /api/card/statements")).toHaveLength(1));
   expect(server.calls.some((c) => c.url.endsWith("?replace=true"))).toBe(true);
+});
+
+test("closed by choice, it stays closed but still says a statement is needed", async () => {
+  fakeServer({ "GET /api/card": { settlements: [asked], current: running } });
+  const user = userEvent.setup();
+  const first = renderWithApp(<CardStatements period="2026-03" />);
+  await screen.findByText(/What was it for/);
+  await user.click(screen.getByRole("button", { name: "Credit card" }));
+  first.unmount();
+  renderWithApp(<CardStatements period="2026-03" />);
+  await screen.findByRole("button", { name: /Credit card\s*Statement needed/ });
+  expect(screen.queryByText(/What was it for/)).toBeNull();
 });
