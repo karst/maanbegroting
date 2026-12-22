@@ -223,7 +223,9 @@
     "internal": "Eigen overboeking",
     "no_name": "Onbekende naam",
     "has_document": "met bijlage",
-    "has_note": "met notitie"
+    "has_note": "met notitie",
+    "internal_from": "Eigen overboeking van {{account}}",
+    "internal_to": "Eigen overboeking naar {{account}}"
   },
   "transfer": {
     "title": "Koppeling",

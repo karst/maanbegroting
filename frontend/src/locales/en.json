@@ -223,7 +223,9 @@
     "internal": "Own transfer",
     "no_name": "Unknown name",
     "has_document": "with attachment",
-    "has_note": "with note"
+    "has_note": "with note",
+    "internal_from": "Own transfer from {{account}}",
+    "internal_to": "Own transfer to {{account}}"
   },
   "transfer": {
     "title": "Link",

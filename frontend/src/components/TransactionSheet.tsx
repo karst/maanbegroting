@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, query } from "../lib/api";
 import { formatDay } from "../lib/dates";
-import { useAccounts, useApi, useMoney, useSave } from "../lib/hooks";
+import { useAccounts, useApi, useMoney, useSave, useTransactionNames } from "../lib/hooks";
 import { ESSENTIALITY, type Transaction, type TransactionPage, type TransferLink } from "../lib/types";
 import { CategorySelect } from "./CategorySelect";
 import { DocumentPanel } from "./DocumentPanel";
@@ -18,6 +18,8 @@ export function TransactionSheet({
 }) {
   const { t, i18n } = useTranslation();
   const accounts = useAccounts();
+  const names = useTransactionNames();
+  const title = names.title(tx);
   const [category, setCategory] = useState(tx.category_id);
   const [similar, setSimilar] = useState(false);
   const [level, setLevel] = useState(tx.essentiality);
@@ -35,7 +37,7 @@ export function TransactionSheet({
   const account = accounts.data?.find((a) => a.id === tx.account_id);
 
   return (
-    <Sheet title={tx.counterparty_name || t("transaction.no_name")} onClose={onClose}>
+    <Sheet title={title} onClose={onClose}>
       <div className="grid grid-cols-1 gap-7">
         <div>
           <Amount cents={tx.amount_cents} sign={tx.amount_cents > 0} className="amount-hero text-4xl" />
@@ -43,6 +45,10 @@ export function TransactionSheet({
             {formatDay(tx.booked_on, i18n.language, true)}
             {account && `, ${account.name}`}
           </p>
+          {/* The bank's own wording, when the title shows something else. */}
+          {tx.counterparty_name && tx.counterparty_name !== title && (
+            <p className="mt-2 text-sm text-ink-3">{tx.counterparty_name}</p>
+          )}
           {tx.description && <p className="mt-2 text-sm break-words text-ink-3">{tx.description}</p>}
           {tx.counterparty_iban && <p className="amount mt-1 text-sm text-ink-3">{tx.counterparty_iban}</p>}
         </div>
@@ -96,6 +102,7 @@ export function TransactionSheet({
 
 function Links({ transaction: tx, onClose }: { transaction: Transaction; onClose: () => void }) {
   const { t, i18n } = useTranslation();
+  const names = useTransactionNames();
   const [choosing, setChoosing] = useState(false);
   const links = useApi<TransferLink[]>(`/transfers${query({ transaction_id: tx.id })}`);
   const counterparts = useApi<TransactionPage>(
@@ -132,6 +139,7 @@ function Links({ transaction: tx, onClose }: { transaction: Transaction; onClose
                 <div key={m.transaction.id}>
                   <TransactionRow
                     transaction={m.transaction}
+                    title={m.role === "covered" ? undefined : names.account(m.transaction)}
                     note={`${t(`transfer.${m.role}`)}, ${formatDay(m.transaction.booked_on, i18n.language)}`}
                   />
                 </div>

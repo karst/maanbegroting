@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useToast } from "../components/Toast";
 import { ApiError, api } from "./api";
 import { formatCents } from "./money";
-import type { Account, CategoryGroup } from "./types";
+import type { Account, CategoryGroup, Transaction } from "./types";
 
 /** GET with caching. The path is the key. */
 export function useApi<T>(path: string, enabled = true) {
@@ -63,4 +63,26 @@ export function usePercent() {
       style: "percent",
       maximumFractionDigits: 1,
     }).format(percent / 100);
+}
+
+/** Own transfers go by the names the person gave the accounts, not the bank's wording. */
+export function useTransactionNames() {
+  const { t } = useTranslation();
+  const accounts = useAccounts();
+  const nameOf = (id: number | null) => accounts.data?.find((a) => a.id === id)?.name;
+  return {
+    account: (tx: Transaction) => nameOf(tx.account_id),
+    title: (tx: Transaction) =>
+      (tx.is_internal_transfer && nameOf(tx.transfer_account_id)) ||
+      tx.counterparty_name ||
+      tx.description ||
+      t("transaction.no_name"),
+    transfer: (tx: Transaction) => {
+      const account = nameOf(tx.account_id);
+      if (!account) return t("transaction.internal");
+      return tx.amount_cents < 0
+        ? t("transaction.internal_from", { account })
+        : t("transaction.internal_to", { account });
+    },
+  };
 }

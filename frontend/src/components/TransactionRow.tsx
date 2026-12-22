@@ -1,30 +1,33 @@
 import { ArrowLeftRight, Paperclip, StickyNote } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useCategoryName } from "../lib/hooks";
+import { useCategoryName, useTransactionNames } from "../lib/hooks";
 import type { Transaction } from "../lib/types";
 import { Amount } from "./ui";
 
 export function TransactionRow({
   transaction: tx,
   onOpen,
+  title,
   note,
 }: {
   transaction: Transaction;
   onOpen?: () => void;
+  title?: string;
   note?: string;
 }) {
   const { t } = useTranslation();
   const nameOf = useCategoryName();
+  const names = useTransactionNames();
   const detail =
     note ??
     (tx.is_internal_transfer
-      ? t("transaction.internal")
+      ? names.transfer(tx)
       : nameOf(tx.category_key, tx.category_name));
   const content = (
     <>
       <span className="min-w-0">
         <span className="block truncate font-medium">
-          {tx.counterparty_name || tx.description || t("transaction.no_name")}
+          {title ?? names.title(tx)}
         </span>
         <span
           className={`flex items-center gap-1.5 text-sm ${

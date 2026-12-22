@@ -359,3 +359,13 @@ def test_explicit_nulls_for_required_fields_are_refused(client, acc, groceries):
     assert client.patch(f"/api/accounts/{acc.id}", json={"name": None}).status_code == 422
     url = f"/api/transactions/{groceries.id}"
     assert client.patch(url, json={"essentiality": None}).status_code == 422
+
+
+def test_transfers_are_found_by_the_name_of_the_other_account(client, db, acc):
+    savings = account(db, AccountType.SAVINGS, name="Holiday jar")
+    out = tx(db, acc, "2026-03-02", -5000, "Bank wording", transfer_account_id=savings.id)
+    tx(db, acc, "2026-03-02", -100, "Bakker")
+    db.commit()
+    found = ok(client.get("/api/transactions?search=holiday"))
+    assert [t["id"] for t in found["items"]] == [out.id]
+    assert found["total"] == 1

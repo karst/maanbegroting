@@ -6,7 +6,7 @@ from datetime import date
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, aliased, selectinload
 
 from backend.api.deps import Db, Period, RowId, found
 from backend.enums import (
@@ -173,7 +173,15 @@ def list_transactions(
     if amount_cents is not None:
         query = query.where(Transaction.amount_cents == amount_cents)
     if search:
-        columns = (Transaction.counterparty_name, Transaction.description, Transaction.user_note)
+        # Own transfers are shown under the name of the other account, so find them by it.
+        other = aliased(Account)
+        query = query.outerjoin(other, other.id == Transaction.transfer_account_id)
+        columns = (
+            Transaction.counterparty_name,
+            Transaction.description,
+            Transaction.user_note,
+            other.name,
+        )
         query = query.where(or_(*(c.icontains(search, autoescape=True) for c in columns)))
 
     total = db.scalar(select(func.count()).select_from(query.subquery()))
