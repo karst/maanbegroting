@@ -9,7 +9,7 @@ from backend.services.credit_card import (
     StatementError,
     add_statement,
     card_month,
-    charge_day,
+    charge_after,
     parse_statement,
 )
 from backend.services.ingest import IncomingTransaction, Source, ingest
@@ -230,7 +230,7 @@ def test_the_running_period_shows_what_was_spent_so_far(seeded, bank):
     ],
 )
 def test_the_charge_moves_past_weekends_and_bank_holidays(month, expected):
-    assert charge_day(month) == expected
+    assert charge_after(month, 5) == expected
 
 
 def test_only_the_last_overview_is_remembered(seeded, bank):

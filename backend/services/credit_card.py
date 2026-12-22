@@ -40,7 +40,8 @@ from backend.services.matcher import (
 )
 from backend.services.subscription_detector import add_months
 
-LAST_DAY = 3  # a period runs up to and including this day, until a statement says otherwise
+# What is usual at ING, until a statement of the card itself says otherwise.
+LAST_DAY = 3  # a period runs up to and including this day
 CHARGE_DAY = 5
 # Between the overview and the final statement a purchase can still move a few days.
 MOVED = timedelta(days=7)
@@ -524,24 +525,54 @@ def card_month(session: Session, period: str, today: date) -> CardMonth:
         if row:
             settlements.append(Settlement(t, row.period_start, row.period_end, True))
         else:
-            first, last = _period_before(t.booked_on, _last_day(session, _agreement(t)))
+            first, last = _period_before(
+                t.booked_on, card_cycle(session, find_card(session, _agreement(t))).period_end_day
+            )
             settlements.append(Settlement(t, first, last, False))
     current = _running(session, today) if f"{today:%Y-%m}" == period else None
     return CardMonth(settlements, current)
 
 
-def _last_day(session: Session, agreement: str | None) -> int:
-    """The day of the month on which this card's periods end."""
-    if card := find_card(session, agreement):
-        latest = session.scalar(
-            select(CardStatement.period_end)
-            .where(CardStatement.account_id == card.id, CardStatement.is_final.is_(True))
-            .order_by(CardStatement.period_end.desc())
-            .limit(1)
-        )
-        if latest:
-            return latest.day
-    return LAST_DAY
+@dataclass(frozen=True)
+class CardCycle:
+    """The days of the month a card works with; 31 is the last day of any month."""
+
+    period_end_day: int
+    charge_day: int
+    has_statements: bool
+
+
+def card_cycle(session: Session, card: Account | None) -> CardCycle:
+    """Set by hand, or else what the statements say, or else what is usual."""
+    read = statement_cycle(session, card)
+    if card is None:
+        return read
+    return CardCycle(
+        card.card_period_end_day or read.period_end_day,
+        card.card_charge_day or read.charge_day,
+        read.has_statements,
+    )
+
+
+def statement_cycle(session: Session, card: Account | None) -> CardCycle:
+    finals = card and session.scalars(
+        select(CardStatement)
+        .where(CardStatement.account_id == card.id, CardStatement.is_final.is_(True))
+        .order_by(CardStatement.period_end.desc())
+        .limit(6)
+    ).all()
+    if not finals:
+        return CardCycle(LAST_DAY, CHARGE_DAY, False)
+    latest = finals[0]
+    # A period from the 1st ends with the month, whether that has 28 or 31 days.
+    period_end_day = 31 if latest.period_start.day == 1 else latest.period_end.day
+
+    # Weekends and holidays move single charges, so take the day that explains most of them.
+    def explained(day: int) -> int:
+        return sum(charge_after(row.period_end, day) == row.charged_on for row in finals)
+
+    best = max(range(1, 32), key=lambda day: (explained(day), day == CHARGE_DAY, -day))
+    return CardCycle(period_end_day, best if explained(best) else latest.charged_on.day, True)
 
 
 def _period_before(day: date, last_day: int) -> tuple[date, date]:
@@ -558,7 +589,8 @@ def _running(session: Session, today: date) -> Running | None:
     card = find_card(session, agreement)
     if card is None and not recent:
         return None
-    last_day = _last_day(session, agreement)
+    cycle = card_cycle(session, card)
+    last_day = cycle.period_end_day
     _, previous = _period_before(today, last_day)
     start, end = previous + timedelta(days=1), add_months(previous, 1, last_day)
     seen, purchases = None, []
@@ -571,7 +603,7 @@ def _running(session: Session, today: date) -> Running | None:
             )
         )
         purchases = [t.amount_cents for t in _purchases(session, card, start, end)]
-    return Running(start, end, charge_day(end), seen, -sum(purchases), len(purchases))
+    return Running(start, end, charge_after(end, cycle.charge_day), seen, -sum(purchases), len(purchases))
 
 
 @dataclass
@@ -598,14 +630,15 @@ def upcoming_charges(session: Session, today: date) -> list[UpcomingCharge]:
     card = find_card(session, agreement)
     if not recent and card is None:
         return []
-    last_day = _last_day(session, agreement)
+    cycle = card_cycle(session, card)
+    last_day = cycle.period_end_day
     _, before = _period_before(today, last_day)
     result = []
     for end in (before, add_months(before, 1, last_day)):
         start = add_months(end, -1, last_day) + timedelta(days=1)
         rows = _statements(session, card, start, end)
         final = next((row for row in rows if row.is_final), None)
-        on = final.charged_on if final else charge_day(end)
+        on = final.charged_on if final else charge_after(end, cycle.charge_day)
         if on < today - CHARGE_LATE or any(t.booked_on > end for t in recent):
             continue
         purchases = _purchases(session, card, start, end)
@@ -675,9 +708,11 @@ def seen_until(session: Session) -> dict[int, date]:
     return {account_id: day for account_id, day in rows}
 
 
-def charge_day(month: date) -> date:
-    """The 5th, or the next day on which banks collect direct debits."""
-    day = month.replace(day=CHARGE_DAY)
+def charge_after(period_end: date, charge_day: int) -> date:
+    """The first such day after a period, or the next on which banks collect direct debits."""
+    day = add_months(period_end.replace(day=1), 0, charge_day)
+    if day <= period_end:
+        day = add_months(day, 1, charge_day)
     while day.weekday() >= 5 or _is_bank_holiday(day):
         day += timedelta(days=1)
     return day

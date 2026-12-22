@@ -258,6 +258,9 @@ class Account(Base):
     # The balance is that of the END of this day; later days are added on top.
     last_reconciled_balance_cents: Mapped[int | None] = mapped_column(Cents)
     last_reconciled_at: Mapped[date | None]
+    # Credit cards: set by hand, otherwise read from the statements. 31 is the end of a month.
+    card_period_end_day: Mapped[int | None]
+    card_charge_day: Mapped[int | None]
     is_archived: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 

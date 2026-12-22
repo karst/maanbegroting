@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
@@ -10,6 +11,7 @@ from backend.api.deps import AppSettings, Db, MoneyCents, RowId, found, read_upl
 from backend.api.documents import remove_files
 from backend.enums import AccountType, BudgetScope, DiffKind, TrackingMode
 from backend.models import Account, AccountReconciliation, Transaction, TransactionAttachment
+from backend.services.credit_card import statement_cycle
 from backend.services.csv_import import MAPPABLE, CsvError, read_csv
 from backend.services.ingest import Source, ingest
 from backend.services.ledger import balance, reconcile
@@ -18,6 +20,7 @@ from backend.services.matcher import clean_iban, forget_account, run_matcher
 router = APIRouter(prefix="/api/accounts", tags=["accounts"])
 
 MAX_CSV_BYTES = 10 * 1024 * 1024
+DayOfMonth = Annotated[int, Field(ge=1, le=31)]
 
 
 class AccountIn(BaseModel):
@@ -39,6 +42,18 @@ class AccountPatch(BaseModel):
     match_aliases: list[str] = Field(default=[], max_length=20)
     opening_balance_cents: MoneyCents = 0
     is_archived: bool = False
+    card_period_end_day: DayOfMonth | None = None
+    card_charge_day: DayOfMonth | None = None
+
+
+class CardCycleOut(BaseModel):
+    """What the statements say, and what was set by hand instead."""
+
+    period_end_day: int
+    charge_day: int
+    has_statements: bool
+    own_period_end_day: int | None
+    own_charge_day: int | None
 
 
 class AccountOut(BaseModel):
@@ -56,6 +71,7 @@ class AccountOut(BaseModel):
     bank_connection_id: int | None
     is_archived: bool
     balance_cents: int
+    card_cycle: CardCycleOut | None
 
 
 class ReconciliationIn(BaseModel):
@@ -85,7 +101,14 @@ class ImportOut(BaseModel):
 
 def _out(db: Session, account: Account) -> AccountOut:
     values = {c.key: getattr(account, c.key) for c in Account.__table__.columns}
-    return AccountOut(**values, balance_cents=balance(db, account))
+    cycle = None
+    if account.account_type == AccountType.CREDIT_CARD:
+        cycle = CardCycleOut(
+            **vars(statement_cycle(db, account)),
+            own_period_end_day=account.card_period_end_day,
+            own_charge_day=account.card_charge_day,
+        )
+    return AccountOut(**values, balance_cents=balance(db, account), card_cycle=cycle)
 
 
 def _save(db: Session, account: Account) -> AccountOut:

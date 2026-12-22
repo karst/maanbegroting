@@ -37,6 +37,14 @@ export interface Account {
   bank_connection_id: number | null;
   is_archived: boolean;
   balance_cents: number;
+  /** Credit cards: the days its statements show, and those set by hand instead. */
+  card_cycle: {
+    period_end_day: number;
+    charge_day: number;
+    has_statements: boolean;
+    own_period_end_day: number | null;
+    own_charge_day: number | null;
+  } | null;
 }
 
 export interface Transaction {

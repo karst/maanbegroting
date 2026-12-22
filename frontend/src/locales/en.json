@@ -587,5 +587,16 @@
     "added_other": "{{count}} credit card statements added",
     "needed": "Statement needed",
     "short": "{{amount}} so far"
+  },
+  "cycle": {
+    "period_end": "Last day of each period",
+    "charge": "Charged on",
+    "charge_hint": "In a weekend or on a bank holiday it moves to the next working day.",
+    "day": "Day {{day}}",
+    "month_end": "End of the month",
+    "automatic": "Automatic ({{day}})",
+    "by_hand": "Set by you",
+    "from_statements": "From your statements",
+    "assumed": "Usual day, until you add a statement"
   }
 }

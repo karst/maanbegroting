@@ -76,6 +76,7 @@ function AccountSheet({ account, onClose }: { account: Account; onClose: () => v
       {account.tracking_mode === "shadow_ledger" && (
         <p className="mt-3 text-ink-2">{t("accounts.shadow_explain")}</p>
       )}
+      {account.card_cycle && <CardCycle cycle={account.card_cycle} />}
       <div className="mt-7 grid grid-cols-1 gap-6">
         <CsvImport account={account} />
         <div className="grid grid-cols-1 gap-2">
@@ -88,6 +89,80 @@ function AccountSheet({ account, onClose }: { account: Account; onClose: () => v
         </div>
       </div>
     </Sheet>
+  );
+}
+
+type Cycle = NonNullable<Account["card_cycle"]>;
+
+function useDay() {
+  const { t } = useTranslation();
+  return (day: number) => (day === 31 ? t("cycle.month_end") : t("cycle.day", { day }));
+}
+
+function CardCycle({ cycle }: { cycle: Cycle }) {
+  const { t } = useTranslation();
+  const day = useDay();
+  const source = (own: number | null) =>
+    t(own ? "cycle.by_hand" : cycle.has_statements ? "cycle.from_statements" : "cycle.assumed");
+  const rows = [
+    {
+      label: t("cycle.period_end"),
+      value: day(cycle.own_period_end_day ?? cycle.period_end_day),
+      source: source(cycle.own_period_end_day),
+    },
+    {
+      label: t("cycle.charge"),
+      value: day(cycle.own_charge_day ?? cycle.charge_day),
+      source: source(cycle.own_charge_day),
+    },
+  ];
+  return (
+    <dl className="stack mt-6">
+      {rows.map((row) => (
+        <div key={row.label} className="flex items-center justify-between gap-4 px-5 py-3">
+          <dt>
+            {row.label}
+            <span className="block text-sm text-ink-3">{row.source}</span>
+          </dt>
+          <dd className="shrink-0 font-medium">{row.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function DaySelect({
+  label,
+  hint,
+  automatic,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  automatic: number;
+  value: number | null;
+  onChange: (day: number | null) => void;
+}) {
+  const { t } = useTranslation();
+  const day = useDay();
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-sm font-medium text-ink-2">{label}</span>
+      <select
+        className="field"
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
+      >
+        <option value="">{t("cycle.automatic", { day: day(automatic) })}</option>
+        {Array.from({ length: 31 }, (_, i) => i + 1).map((n) => (
+          <option key={n} value={n}>
+            {day(n)}
+          </option>
+        ))}
+      </select>
+      {hint && <span className="mt-1.5 block text-sm text-ink-3">{hint}</span>}
+    </label>
   );
 }
 
@@ -106,6 +181,9 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
   const [iban, setIban] = useState(account?.iban ?? "");
   const [aliases, setAliases] = useState(account?.match_aliases.join(", ") ?? "");
   const [opening, setOpening] = useState<number | null>(account?.opening_balance_cents ?? 0);
+  const cycle = account?.card_cycle;
+  const [periodEnd, setPeriodEnd] = useState(cycle?.own_period_end_day ?? null);
+  const [chargeDay, setChargeDay] = useState(cycle?.own_charge_day ?? null);
   const [deleting, setDeleting] = useState(false);
   const needsAlias = type === "savings" || type === "credit_card";
 
@@ -119,7 +197,12 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
         match_aliases: aliases.split(",").map((a) => a.trim()).filter(Boolean),
         opening_balance_cents: opening,
       };
-      if (account) return api(`/accounts/${account.id}`, "PATCH", body);
+      if (account) {
+        const days = cycle
+          ? { card_period_end_day: periodEnd, card_charge_day: chargeDay }
+          : {};
+        return api(`/accounts/${account.id}`, "PATCH", { ...body, ...days });
+      }
       const tracking_mode = type === "savings" ? "shadow_ledger" : "csv_only";
       return api("/accounts", "POST", { ...body, tracking_mode });
     },
@@ -160,6 +243,23 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
             value={aliases}
             onChange={(e) => setAliases(e.target.value)}
           />
+        )}
+        {cycle && type === "credit_card" && (
+          <>
+            <DaySelect
+              label={t("cycle.period_end")}
+              automatic={cycle.period_end_day}
+              value={periodEnd}
+              onChange={setPeriodEnd}
+            />
+            <DaySelect
+              label={t("cycle.charge")}
+              hint={t("cycle.charge_hint")}
+              automatic={cycle.charge_day}
+              value={chargeDay}
+              onChange={setChargeDay}
+            />
+          </>
         )}
         {account?.tracking_mode !== "psd2" && (
           <MoneyField

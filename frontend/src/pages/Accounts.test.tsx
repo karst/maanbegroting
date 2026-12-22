@@ -1,0 +1,52 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, test } from "vitest";
+import { renderWithApp } from "../test/render";
+import { fakeServer } from "../test/server";
+import { Accounts } from "./Accounts";
+
+const card = {
+  id: 4,
+  name: "Card",
+  account_type: "credit_card",
+  budget_scope: "solo",
+  tracking_mode: "csv_only",
+  iban: null,
+  match_aliases: [],
+  opening_balance_cents: 0,
+  last_reconciled_at: null,
+  bank_connection_id: null,
+  is_archived: false,
+  balance_cents: -1000,
+  card_cycle: {
+    period_end_day: 31,
+    charge_day: 12,
+    has_statements: true,
+    own_period_end_day: null,
+    own_charge_day: 14,
+  },
+};
+
+test("a credit card shows its days, and they can be changed or made automatic again", async () => {
+  const server = fakeServer({
+    "GET /api/accounts": [card],
+    "GET /api/bank": { is_configured: false, redirect_url: "https://b.test", connections: [] },
+    "PATCH /api/accounts/4": card,
+  });
+  const user = userEvent.setup();
+  renderWithApp(<Accounts />);
+  await user.click(await screen.findByRole("button", { name: /Card/ }));
+  screen.getByText("End of the month");
+  screen.getByText("From your statements");
+  screen.getByText("Day 14");
+  screen.getByText("Set by you");
+  await user.click(screen.getByRole("button", { name: "Edit account" }));
+  await user.selectOptions(screen.getByLabelText("Last day of each period"), "20");
+  await user.selectOptions(screen.getByLabelText(/^Charged on/), "Automatic (Day 12)");
+  await user.click(screen.getByRole("button", { name: "Save account" }));
+  await waitFor(() => expect(server.sent("PATCH /api/accounts/4")).toHaveLength(1));
+  expect(server.sent("PATCH /api/accounts/4")[0]).toMatchObject({
+    card_period_end_day: 20,
+    card_charge_day: null,
+  });
+});

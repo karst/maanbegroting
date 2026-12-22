@@ -587,5 +587,16 @@
     "added_other": "{{count}} creditcardafschriften toegevoegd",
     "needed": "Afschrift nodig",
     "short": "{{amount}} tot nu toe"
+  },
+  "cycle": {
+    "period_end": "Laatste dag van elke periode",
+    "charge": "Afschrijving op",
+    "charge_hint": "In het weekend of op een bankvrije dag schuift dit naar de volgende werkdag.",
+    "day": "Dag {{day}}",
+    "month_end": "Eind van de maand",
+    "automatic": "Automatisch ({{day}})",
+    "by_hand": "Door jou ingesteld",
+    "from_statements": "Uit je afschriften",
+    "assumed": "Gebruikelijke dag, tot je een afschrift toevoegt"
   }
 }
