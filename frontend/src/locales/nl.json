@@ -521,6 +521,22 @@
     "removed_other": "{{count}} verwijderd",
     "restore": "Terugzetten",
     "restore_name": "{{name}} terugzetten",
-    "restored_toast": "Voorspelling teruggezet"
+    "restored_toast": "Voorspelling teruggezet",
+    "title_later": "Verwacht in {{month}}",
+    "none": "Niets voorspeld voor deze maand",
+    "none_hint": "Voorspellingen verschijnen bij inkomsten en kosten die regelmatig terugkomen.",
+    "why": {
+      "weekly": "Dit komt elke week binnen. De volgende wordt daarom op de gebruikelijke dag verwacht.",
+      "two_weekly": "Dit komt elke twee weken binnen. De volgende wordt daarom op de gebruikelijke dag verwacht.",
+      "four_weekly": "Dit komt elke vier weken binnen. De volgende wordt daarom op de gebruikelijke dag verwacht.",
+      "income_monthly": "Dit komt elke maand binnen. De volgende wordt daarom rond de gebruikelijke dag verwacht.",
+      "monthly": "Dit wordt elke maand afgeschreven. De volgende wordt daarom rond dezelfde dag verwacht.",
+      "quarterly": "Dit wordt elke drie maanden afgeschreven. De volgende wordt daarom rond dezelfde dag verwacht.",
+      "yearly": "Dit wordt elk jaar afgeschreven. De volgende wordt daarom rond dezelfde dag verwacht."
+    },
+    "amount_income": "Het bedrag is het middelste van deze betalingen. Eén bonus of korte week verandert het dus niet.",
+    "amount_charge": "Het bedrag is wat je de laatste keer betaalde.",
+    "based_on": "Gebaseerd op deze betalingen",
+    "no_history": "Hiervoor zijn nog geen betalingen gevonden. Daarom gelden het bedrag en de datum die bij Terugkerend staan."
   }
 }

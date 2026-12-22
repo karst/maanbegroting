@@ -521,6 +521,22 @@
     "removed_other": "{{count}} removed",
     "restore": "Put back",
     "restore_name": "Put back {{name}}",
-    "restored_toast": "Prediction put back"
+    "restored_toast": "Prediction put back",
+    "title_later": "Expected in {{month}}",
+    "none": "Nothing predicted for this month",
+    "none_hint": "Predictions appear for income and costs that come back regularly.",
+    "why": {
+      "weekly": "This comes in every week, so the next one is expected on the usual day.",
+      "two_weekly": "This comes in every two weeks, so the next one is expected on the usual day.",
+      "four_weekly": "This comes in every four weeks, so the next one is expected on the usual day.",
+      "income_monthly": "This comes in every month, so the next one is expected around the usual day.",
+      "monthly": "This is charged every month, so the next one is expected around the same day.",
+      "quarterly": "This is charged every three months, so the next one is expected around the same day.",
+      "yearly": "This is charged every year, so the next one is expected around the same day."
+    },
+    "amount_income": "The amount is the middle one of these payments, so one bonus or short week doesn't change it.",
+    "amount_charge": "The amount is what you paid most recently.",
+    "based_on": "Based on these payments",
+    "no_history": "No payments have been found for this one yet, so it uses the amount and date saved under Recurring."
   }
 }

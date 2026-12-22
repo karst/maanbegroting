@@ -31,19 +31,23 @@ class ExpectedIncome:
     planned_on: date
     source: str
     account_id: int
+    category_id: int | None
+    rhythm: str
+    based_on: tuple[Transaction, ...]  # newest first
 
 
 @dataclass(frozen=True)
 class _Rhythm:
+    name: str
     days: int | None  # None: monthly
     slack: int  # days a payment may be early or late
     min_payments: int
 
 
-_WEEKLY = _Rhythm(7, slack=2, min_payments=4)
-_TWO_WEEKLY = _Rhythm(14, slack=3, min_payments=3)
-_FOUR_WEEKLY = _Rhythm(28, slack=1, min_payments=3)
-_MONTHLY = _Rhythm(None, slack=4, min_payments=3)
+_WEEKLY = _Rhythm("weekly", 7, slack=2, min_payments=4)
+_TWO_WEEKLY = _Rhythm("two_weekly", 14, slack=3, min_payments=3)
+_FOUR_WEEKLY = _Rhythm("four_weekly", 28, slack=1, min_payments=3)
+_MONTHLY = _Rhythm("monthly", None, slack=4, min_payments=3)
 
 
 def expected_income(
@@ -65,6 +69,8 @@ def expected_income(
             continue
         # The middle amount, so one bonus or short week does not count for every payday.
         amount = median_low(by_day[day] for day in days)
+        latest = payments[-1]
+        based_on = tuple(p for p in reversed(payments) if p.booked_on in days)
         for on in _next_dates(days, rhythm):
             if on > until:
                 break
@@ -72,7 +78,6 @@ def expected_income(
                 continue
             if on < today - timedelta(days=rhythm.slack + 1):
                 break  # a payday was missed, so this income seems to have stopped
-            latest = payments[-1]
             result.append(
                 ExpectedIncome(
                     latest.counterparty_name,
@@ -81,6 +86,9 @@ def expected_income(
                     planned_on=on,
                     source=source,
                     account_id=latest.account_id,
+                    category_id=latest.category_id,
+                    rhythm=rhythm.name,
+                    based_on=based_on,
                 )
             )
     return sorted(result, key=lambda e: (e.on, e.name))

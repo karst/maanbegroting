@@ -271,9 +271,11 @@ export function Sheet({
 
 export function PeriodPicker({
   period,
+  last = currentPeriod(),
   onChange,
 }: {
   period: string;
+  last?: string;
   onChange: (period: string) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -290,7 +292,7 @@ export function PeriodPicker({
       </h1>
       <IconButton
         label={t("common.next_month")}
-        disabled={period >= currentPeriod()}
+        disabled={period >= last}
         onClick={() => onChange(shiftPeriod(period, 1))}
       >
         <ChevronRight />

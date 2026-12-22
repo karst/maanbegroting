@@ -249,9 +249,13 @@ export interface Prediction {
   is_late: boolean;
   account_id: number | null;
   subscription_id: number | null;
+  category_id: number | null;
+  rhythm: string;
 }
 
 export interface PredictionList {
   items: Prediction[];
+  /** The payments behind each source, newest first. */
+  history: Record<string, Transaction[]>;
   dismissed: { id: number; name: string; date: string; amount_cents: number }[];
 }

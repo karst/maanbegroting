@@ -397,3 +397,48 @@ def test_prediction_can_be_removed_and_restored(client, db):
     assert after["items"] == []
     ok(client.delete(f"/api/predictions/dismissed/{after['dismissed'][0]['id']}"))
     assert len(ok(client.get("/api/predictions"))["items"]) == 1
+
+
+def test_predictions_of_a_month_come_with_their_payments(client, db):
+    from backend.enums import Cadence, Origin, SubscriptionReview
+    from backend.models import Subscription
+    from backend.services.subscription_detector import add_months
+
+    today = date.today()
+    acc = account(db)
+    music = Subscription(
+        name="Music",
+        normalized_counterparty="music",
+        amount_cents=1099,
+        cadence=Cadence.MONTHLY,
+        review_status=SubscriptionReview.ACCEPTED,
+        origin=Origin.DETECTED,
+        next_expected_on=today,
+    )
+    db.add(music)
+    db.flush()
+    earlier = add_months(today, -1)
+    charge = tx(db, acc, earlier.isoformat(), -1099, "Music", subscription_id=music.id)
+    db.commit()
+
+    def month(by):
+        return ok(client.get(f"/api/predictions?period={add_months(today, by):%Y-%m}"))
+
+    following = month(1)
+    (item,) = following["items"]
+    assert item["date"] == add_months(today, 1).isoformat()
+    assert (item["rhythm"], item["category_id"]) == ("monthly", None)
+    assert [t["id"] for t in following["history"][item["source"]]] == [charge.id]
+
+    assert month(-1)["items"] == []
+    assert len(month(12)["items"]) == 1
+    assert month(13)["items"] == []
+
+    body = {"source": item["source"], "date": item["date"]}
+    ok(client.post("/api/predictions/dismissed", json=body), 201)
+    after = month(1)
+    assert (after["items"], len(after["dismissed"])) == ([], 1)
+    assert len(month(0)["items"]) == len(month(2)["items"]) == 1
+    for far in (add_months(today, 14).isoformat(), "9999-12-31"):
+        reply = client.post("/api/predictions/dismissed", json={**body, "date": far})
+        assert reply.status_code == 404

@@ -28,7 +28,11 @@ from backend.models import (
     TransferLink,
 )
 from backend.services import forecast, insights
-from backend.services.subscription_detector import normalize_counterparty, run_detector
+from backend.services.subscription_detector import (
+    add_months,
+    normalize_counterparty,
+    run_detector,
+)
 
 router = APIRouter(prefix="/api", tags=["budget"])
 
@@ -128,6 +132,8 @@ class PredictionOut(BaseModel):
     is_late: bool
     account_id: int | None
     subscription_id: int | None
+    category_id: int | None
+    rhythm: str
 
 
 class DismissedOut(BaseModel):
@@ -142,6 +148,8 @@ class DismissedOut(BaseModel):
 class Predictions(BaseModel):
     items: list[PredictionOut]
     dismissed: list[DismissedOut]
+    # The payments each source is based on, newest first.
+    history: dict[str, list[TransactionOut]]
 
 
 class DismissIn(BaseModel):
@@ -273,20 +281,32 @@ def get_trend(db: Db, period: Period) -> list[dict[str, Any]]:
     return insights.trend(db, period)
 
 
+def _last_predicted_day(today: date) -> date:
+    last_month = add_months(today.replace(day=1), forecast.MONTHS_AHEAD)
+    return insights.month_range(f"{last_month:%Y-%m}")[1]
+
+
 @router.get("/predictions")
-def get_predictions(db: Db, today: Today) -> Predictions:
-    """Income and charges still expected this month."""
-    start, end = insights.month_range(f"{today:%Y-%m}")
+def get_predictions(db: Db, today: Today, period: Period | None = None) -> Predictions:
+    """Income and charges still expected in a month: this one, or up to a year ahead."""
+    start, end = insights.month_range(period or f"{today:%Y-%m}")
+    if end < today or end > _last_predicted_day(today):
+        return Predictions(items=[], dismissed=[], history={})
+    items = [p for p in forecast.predictions(db, today, end) if p.on >= start]
     return Predictions(
-        items=[PredictionOut.model_validate(p) for p in forecast.predictions(db, today, end)],
+        items=[PredictionOut.model_validate(p) for p in items],
         dismissed=[DismissedOut.model_validate(row) for row in forecast.dismissed(db, start, end)],
+        history={
+            source: [transaction_out(t) for t in based_on]
+            for source, based_on in {p.source: p.based_on for p in items}.items()
+        },
     )
 
 
 @router.post("/predictions/dismissed", status_code=201)
 def dismiss_prediction(body: DismissIn, db: Db, today: Today) -> DismissedOut:
     """For a payment that is certain not to happen. Only this one, not later ones."""
-    _, end = insights.month_range(f"{today:%Y-%m}")
+    end = min(body.date, _last_predicted_day(today))
     prediction = next(
         (
             p

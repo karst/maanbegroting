@@ -146,3 +146,69 @@ def test_yearly_cost_is_proposed_in_the_category_of_its_charges(seeded, acc):
     tx(seeded, acc, "2026-10-05", -24000, "Insurer", subscription_id=yearly.id, category=insurance)
     (line,) = propose_budget(seeded, TODAY)["categories"]
     assert (line["key"], line["proposed_cents"]) == ("other_insurance", 2000)
+
+
+JANUARY = date(2027, 1, 31)
+MARCH = date(2027, 3, 31)
+
+
+def test_later_months_repeat_every_rhythm(seeded, acc):
+    sub(seeded, "Monthly", 1000, "2026-12-31")
+    sub(seeded, "Quarterly", 2000, "2027-01-05", cadence=Cadence.QUARTERLY)
+    sub(seeded, "Yearly", 3000, "2027-02-10", cadence=Cadence.YEARLY)
+    assert [(name, on) for name, on, _ in shown(seeded, until=MARCH)] == [
+        ("Monthly", date(2026, 12, 31)),
+        ("Quarterly", date(2027, 1, 5)),
+        ("Monthly", date(2027, 1, 31)),
+        ("Yearly", date(2027, 2, 10)),
+        ("Monthly", date(2027, 2, 28)),
+        ("Monthly", date(2027, 3, 31)),
+    ]
+
+
+def test_wages_continue_in_later_months(seeded, acc):
+    pay(seeded, acc, "Employer", *WEEKLY)
+    days = [on for _, on, _ in shown(seeded, until=JANUARY) if on.year == 2027]
+    assert days == [date(2027, 1, day) for day in (6, 13, 20, 27)]
+
+
+def test_a_charge_that_stopped_is_not_expected_in_later_months(seeded, acc):
+    sub(seeded, "Gone", 700, "2026-11-15")
+    assert shown(seeded, until=MARCH) == []
+
+
+def test_a_charge_a_few_days_late_around_new_year_is_still_expected_next(seeded, acc):
+    sub(seeded, "Late", 700, "2026-12-30")
+    january = shown(seeded, date(2027, 1, 2), JANUARY)
+    assert january == [("Late", date(2027, 1, 30), -700)]
+
+
+def test_removing_a_charge_in_a_later_month_only_skips_that_month(seeded, acc):
+    sub(seeded, "Music", 1099, "2026-12-28")
+    january = next(p for p in predictions(seeded, TODAY, JANUARY) if p.on.year == 2027)
+    dismiss(seeded, january)
+    left = [on for _, on, _ in shown(seeded, until=date(2027, 2, 28))]
+    assert left == [date(2026, 12, 28), date(2027, 2, 28)]
+
+
+def test_income_prediction_shows_its_category_and_payments(seeded, acc):
+    salary = seeded.scalar(select(Category).where(Category.key == "salary"))
+    older = tx(seeded, acc, "2026-11-04", 50000, "Employer", category=salary)
+    payments = pay(seeded, acc, "Employer", *WEEKLY, category=salary)
+    found = find(seeded, "Employer")
+    assert (found.category_id, found.rhythm) == (salary.id, "weekly")
+    assert found.based_on == tuple(reversed(payments))
+    assert older not in found.based_on
+
+
+def test_charge_prediction_shows_its_payments(seeded, acc):
+    music = sub(seeded, "Music", 1099, "2026-12-28")
+    days = ("2026-10-28", "2026-11-28")
+    charges = [tx(seeded, acc, d, -1099, "Music", subscription_id=music.id) for d in days]
+    found = find(seeded, "Music")
+    assert (found.rhythm, found.based_on) == ("monthly", tuple(reversed(charges)))
+
+
+def test_prediction_added_by_hand_has_no_payments(seeded, acc):
+    sub(seeded, "Own", 1099, "2026-12-28")
+    assert find(seeded, "Own").based_on == ()

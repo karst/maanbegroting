@@ -1,9 +1,12 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { renderWithApp } from "../test/render";
 import { fakeServer } from "../test/server";
 import { Predictions } from "./Predictions";
+
+beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T12:00:00") }));
+afterEach(() => vi.useRealTimers());
 
 const pay = {
   kind: "income",
@@ -14,6 +17,8 @@ const pay = {
   is_late: false,
   account_id: 1,
   subscription_id: null,
+  category_id: 5,
+  rhythm: "weekly",
 };
 const music = {
   ...pay,
@@ -24,19 +29,23 @@ const music = {
   amount_cents: -1099,
   is_late: true,
   account_id: 2,
+  category_id: null,
+  rhythm: "monthly",
 };
 const accounts = [
   { id: 1, account_type: "personal" },
   { id: 2, account_type: "joint" },
 ];
+const groups = [{ id: 1, categories: [{ id: 5, key: "salary", custom_name: null }] }];
 const removed = { id: 9, name: "Gym", date: "2026-12-28", amount_cents: -2500 };
 
 test("shows what is still expected and what is late", async () => {
   fakeServer({
-    "GET /api/predictions": { items: [music, pay], dismissed: [] },
+    "GET /api/predictions": { items: [music, pay], dismissed: [], history: {} },
     "GET /api/accounts": accounts,
+    "GET /api/categories": groups,
   });
-  renderWithApp(<Predictions accountType={null} />);
+  renderWithApp(<Predictions period="2026-12" accountType={null} />);
   await screen.findByText("Employer");
   screen.getByText("+€500.00");
   screen.getByText("Expected 23 Dec");
@@ -45,27 +54,29 @@ test("shows what is still expected and what is late", async () => {
 
 test("hiding is remembered", async () => {
   fakeServer({
-    "GET /api/predictions": { items: [music, pay], dismissed: [] },
+    "GET /api/predictions": { items: [music, pay], dismissed: [], history: {} },
     "GET /api/accounts": accounts,
+    "GET /api/categories": groups,
   });
   const user = userEvent.setup();
-  const first = renderWithApp(<Predictions accountType={null} />);
+  const first = renderWithApp(<Predictions period="2026-12" accountType={null} />);
   await user.click(await screen.findByRole("button", { name: "Hide" }));
   expect(screen.queryByText("Employer")).toBeNull();
   first.unmount();
-  renderWithApp(<Predictions accountType={null} />);
+  renderWithApp(<Predictions period="2026-12" accountType={null} />);
   await user.click(await screen.findByRole("button", { name: "Show 2" }));
   await screen.findByText("Employer");
 });
 
 test("one prediction can be removed", async () => {
   const server = fakeServer({
-    "GET /api/predictions": { items: [music, pay], dismissed: [] },
+    "GET /api/predictions": { items: [music, pay], dismissed: [], history: {} },
     "GET /api/accounts": accounts,
+    "GET /api/categories": groups,
     "POST /api/predictions/dismissed": removed,
   });
   const user = userEvent.setup();
-  renderWithApp(<Predictions accountType={null} />);
+  renderWithApp(<Predictions period="2026-12" accountType={null} />);
   await user.click(
     await screen.findByRole("button", { name: "Employer on 23 Dec is not happening" }),
   );
@@ -78,12 +89,13 @@ test("one prediction can be removed", async () => {
 
 test("a removed prediction can be put back", async () => {
   const server = fakeServer({
-    "GET /api/predictions": { items: [], dismissed: [removed] },
+    "GET /api/predictions": { items: [], dismissed: [removed], history: {} },
     "GET /api/accounts": accounts,
+    "GET /api/categories": groups,
     "DELETE /api/predictions/dismissed/9": { ok: true },
   });
   const user = userEvent.setup();
-  renderWithApp(<Predictions accountType={null} />);
+  renderWithApp(<Predictions period="2026-12" accountType={null} />);
   await user.click(await screen.findByText("1 removed"));
   await user.click(screen.getByRole("button", { name: "Put back Gym" }));
   await waitFor(() => expect(server.sent("DELETE /api/predictions/dismissed/9")).toHaveLength(1));
@@ -91,10 +103,83 @@ test("a removed prediction can be put back", async () => {
 
 test("follows the account filter", async () => {
   fakeServer({
-    "GET /api/predictions": { items: [music, pay], dismissed: [removed] },
+    "GET /api/predictions": { items: [music, pay], dismissed: [removed], history: {} },
     "GET /api/accounts": accounts,
+    "GET /api/categories": groups,
   });
-  renderWithApp(<Predictions accountType="joint" />);
+  renderWithApp(<Predictions period="2026-12" accountType="joint" />);
   await screen.findByText("Music");
   expect(screen.queryByText("Employer")).toBeNull();
+});
+
+const payment = {
+  id: 40,
+  account_id: 1,
+  booked_on: "2026-12-16",
+  amount_cents: 51000,
+  counterparty_name: "Employer",
+  counterparty_iban: null,
+  description: "",
+  category_id: 5,
+  category_key: "salary",
+  category_name: null,
+  subscription_id: null,
+  essentiality: "unknown",
+  user_note: null,
+  is_internal_transfer: false,
+  transfer_account_id: null,
+  documents: [],
+};
+
+test("each prediction shows its category", async () => {
+  fakeServer({
+    "GET /api/predictions": { items: [music, pay], dismissed: [], history: {} },
+    "GET /api/accounts": accounts,
+    "GET /api/categories": groups,
+  });
+  renderWithApp(<Predictions period="2026-12" accountType={null} />);
+  await screen.findByRole("button", { name: /Employer\s*Salary\s*Expected 23 Dec/ });
+  screen.getByRole("button", { name: /Music\s*No category/ });
+});
+
+test("opening a prediction shows the payments behind it", async () => {
+  fakeServer({
+    "GET /api/predictions": {
+      items: [music, pay],
+      dismissed: [],
+      history: { "income:employer": [payment] },
+    },
+    "GET /api/accounts": accounts,
+    "GET /api/categories": groups,
+  });
+  const user = userEvent.setup();
+  renderWithApp(<Predictions period="2026-12" accountType={null} />);
+  await user.click(await screen.findByRole("button", { name: /Employer\s*Salary/ }));
+  screen.getByText(/comes in every week/);
+  screen.getByText("16 Dec");
+  screen.getByText("+€510.00");
+  await user.click(screen.getByRole("button", { name: "Close" }));
+  await user.click(screen.getByRole("button", { name: /Music\s*No category/ }));
+  screen.getByText(/No payments have been found/);
+});
+
+test("a later month asks for that month and names it", async () => {
+  const server = fakeServer({
+    "GET /api/predictions": { items: [{ ...pay, date: "2027-01-06" }], dismissed: [], history: {} },
+    "GET /api/accounts": accounts,
+    "GET /api/categories": groups,
+  });
+  renderWithApp(<Predictions period="2027-01" accountType={null} />);
+  await screen.findByText("Expected in January 2027");
+  expect(server.calls.some((c) => c.url.endsWith("/predictions?period=2027-01"))).toBe(true);
+});
+
+test("a later month without predictions says so", async () => {
+  fakeServer({
+    "GET /api/predictions": { items: [], dismissed: [], history: {} },
+    "GET /api/accounts": accounts,
+    "GET /api/categories": groups,
+  });
+  renderWithApp(<Predictions period="2027-01" accountType={null} />);
+  await screen.findByText("Nothing predicted for this month");
 });

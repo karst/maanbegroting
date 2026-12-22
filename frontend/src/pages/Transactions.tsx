@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { Predictions } from "../components/Predictions";
@@ -8,7 +8,7 @@ import { TransactionRow } from "../components/TransactionRow";
 import { SuggestedTransfer, TransactionSheet } from "../components/TransactionSheet";
 import { Button, Chips, Empty, Loaded, PeriodPicker } from "../components/ui";
 import { type ApiError, api, query } from "../lib/api";
-import { currentPeriod, formatDay } from "../lib/dates";
+import { currentPeriod, formatDay, shiftPeriod } from "../lib/dates";
 import { useApi, useCategories, useCategoryName } from "../lib/hooks";
 import {
   ACCOUNT_TYPES,
@@ -19,6 +19,7 @@ import {
 } from "../lib/types";
 
 const PAGE = 100;
+const MONTHS_AHEAD = 12; // as far as the server predicts
 
 export function Transactions() {
   const { t, i18n } = useTranslation();
@@ -63,11 +64,23 @@ export function Transactions() {
       }
       return next;
     });
+  // Later months are for a quick look ahead: opening the page always starts at this month.
+  useEffect(() => {
+    if (period > currentPeriod()) change({ period: null });
+    // Only when the page opens.
+  }, []);
+  const isLater = period > currentPeriod();
+  const showPredictions =
+    !search && !categoryId && type !== "uncategorized" && period >= currentPeriod();
 
   return (
     <div className="grid grid-cols-1 gap-5">
       <div className="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
-        <PeriodPicker period={period} onChange={(next) => change({ period: next })} />
+        <PeriodPicker
+          period={period}
+          last={shiftPeriod(currentPeriod(), MONTHS_AHEAD)}
+          onChange={(next) => change({ period: next === currentPeriod() ? null : next })}
+        />
         <label className="relative w-full md:w-72">
           <span className="sr-only">{t("transactions.search")}</span>
           <Search size={20} className="absolute top-1/2 left-4 -translate-y-1/2 text-ink-3" aria-hidden />
@@ -98,7 +111,7 @@ export function Transactions() {
           </Button>
         </p>
       )}
-      {!search && !categoryId && !!suggestions.data?.length && (
+      {!search && !categoryId && !isLater && !!suggestions.data?.length && (
         <section className="grid grid-cols-1 gap-3">
           <h2 className="text-xl">{t("transfer.suggestions")}</h2>
           {suggestions.data.slice(0, 3).map((link) => (
@@ -106,12 +119,13 @@ export function Transactions() {
           ))}
         </section>
       )}
-      {!search && !categoryId && period === currentPeriod() && type !== "uncategorized" && (
-        <Predictions accountType={type === "all" ? null : type} />
+      {showPredictions && (
+        <Predictions key={period} period={period} accountType={type === "all" ? null : type} />
       )}
       <Loaded query={pages}>
         {(data) => {
           const items = data.pages.flatMap((page) => page.items);
+          if (!items.length && isLater && showPredictions) return null;
           if (!items.length) {
             return (
               <Empty title={t(search ? "transactions.nothing_found" : "transactions.none")}>

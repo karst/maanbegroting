@@ -2,10 +2,11 @@ import { Eye, EyeOff, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../lib/api";
-import { formatDay } from "../lib/dates";
-import { useAccounts, useApi, useSave } from "../lib/hooks";
+import { currentPeriod, formatDay, formatPeriod } from "../lib/dates";
+import { useAccounts, useApi, useCategories, useCategoryName, useSave } from "../lib/hooks";
 import type { AccountType, Prediction, PredictionList } from "../lib/types";
-import { Amount, Button, IconButton } from "./ui";
+import { PredictionSheet } from "./PredictionSheet";
+import { Amount, Button, Empty, IconButton } from "./ui";
 
 const STORAGE_KEY = "predictions-hidden";
 
@@ -17,15 +18,23 @@ function wasHidden(): boolean {
   }
 }
 
-/** Income and charges still expected this month. Dashed, because they are not real yet. */
-export function Predictions({ accountType }: { accountType: AccountType | null }) {
+/** Income and charges still expected in this month or a later one. Dashed, because they are not real yet. */
+export function Predictions({
+  period,
+  accountType,
+}: {
+  period: string;
+  accountType: AccountType | null;
+}) {
   const { t, i18n } = useTranslation();
-  const list = useApi<PredictionList>("/predictions");
+  const list = useApi<PredictionList>(`/predictions?period=${period}`);
   const accounts = useAccounts();
+  const groups = useCategories();
+  const nameOf = useCategoryName();
   const [hidden, setHidden] = useState(wasHidden);
+  const [open, setOpen] = useState<string | null>(null);
   const remove = useSave(
-    (p: Prediction) =>
-      api("/predictions/dismissed", "POST", { source: p.source, date: p.date }),
+    (p: Prediction) => api("/predictions/dismissed", "POST", { source: p.source, date: p.date }),
     { done: t("predictions.removed_toast") },
   );
   const restore = useSave((id: number) => api(`/predictions/dismissed/${id}`, "DELETE"), {
@@ -38,7 +47,19 @@ export function Predictions({ accountType }: { accountType: AccountType | null }
     (p) => !accountType || (p.account_id !== null && typeOf.get(p.account_id) === accountType),
   );
   const removed = accountType ? [] : list.data.dismissed;
-  if (!items.length && !removed.length) return null;
+  const isLater = period > currentPeriod();
+  if (!items.length && !removed.length) {
+    return isLater ? (
+      <Empty title={t("predictions.none")}>{t("predictions.none_hint")}</Empty>
+    ) : null;
+  }
+  const categories = new Map(groups.data?.flatMap((g) => g.categories).map((c) => [c.id, c]));
+  const categoryOf = (p: Prediction) => {
+    const category = p.category_id === null ? undefined : categories.get(p.category_id);
+    return nameOf(category?.key ?? null, category?.custom_name ?? null);
+  };
+  const keyOf = (p: Prediction) => `${p.source} ${p.date}`;
+  const opened = items.find((p) => keyOf(p) === open);
 
   const toggle = () => {
     setHidden(!hidden);
@@ -52,7 +73,11 @@ export function Predictions({ accountType }: { accountType: AccountType | null }
   return (
     <section>
       <div className="mb-2 flex items-center justify-between gap-3 px-2">
-        <h2 className="text-xl">{t("predictions.title")}</h2>
+        <h2 className="text-xl">
+          {isLater
+            ? t("predictions.title_later", { month: formatPeriod(period, i18n.language) })
+            : t("predictions.title")}
+        </h2>
         <Button look="text" small className="-mr-2" onClick={toggle} aria-expanded={!hidden}>
           {hidden ? <Eye size={18} aria-hidden /> : <EyeOff size={18} aria-hidden />}
           {hidden ? t("predictions.show", { n: items.length }) : t("predictions.hide")}
@@ -65,22 +90,36 @@ export function Predictions({ accountType }: { accountType: AccountType | null }
               const date = formatDay(p.date, i18n.language);
               return (
                 <li
-                  key={`${p.source} ${p.date}`}
-                  className="flex min-h-16 items-center gap-1 rounded-[20px] border-2 border-dashed border-line py-2 pr-1.5 pl-4.5"
+                  key={keyOf(p)}
+                  className="flex min-h-16 items-center rounded-[20px] border-2 border-dashed border-line pr-1.5"
                 >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium text-ink-2">{p.name}</span>
-                    <span className={`block text-sm ${p.is_late ? "text-warn" : "text-ink-3"}`}>
-                      {p.is_late
-                        ? t("predictions.late", { date })
-                        : t("predictions.expected", { date })}
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => setOpen(keyOf(p))}
+                    className="flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-[18px] py-2 pr-1 pl-4.5 text-left hover:bg-surface-1"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium text-ink-2">{p.name}</span>
+                      {groups.data && (
+                        <span
+                          className={`block truncate text-sm ${p.category_id ? "text-ink-2" : "text-warn"}`}
+                        >
+                          {categoryOf(p)}
+                        </span>
+                      )}
+                      <span className={`block text-sm ${p.is_late ? "text-warn" : "text-ink-3"}`}>
+                        {p.is_late
+                          ? t("predictions.late", { date })
+                          : t("predictions.expected", { date })}
+                      </span>
                     </span>
-                  </span>
-                  <Amount
-                    cents={p.amount_cents}
-                    sign={p.amount_cents > 0}
-                    className={p.amount_cents > 0 ? "text-good" : "text-ink-2"}
-                  />
+                    <Amount
+                      cents={p.amount_cents}
+                      sign={p.amount_cents > 0}
+                      className={p.amount_cents > 0 ? "text-good" : "text-ink-2"}
+                    />
+                  </button>
                   <IconButton
                     label={t("predictions.remove", { name: p.name, date })}
                     disabled={remove.isPending}
@@ -120,6 +159,14 @@ export function Predictions({ accountType }: { accountType: AccountType | null }
             </details>
           )}
         </>
+      )}
+      {opened && (
+        <PredictionSheet
+          prediction={opened}
+          category={categoryOf(opened)}
+          payments={list.data.history[opened.source] ?? []}
+          onClose={() => setOpen(null)}
+        />
       )}
     </section>
   );

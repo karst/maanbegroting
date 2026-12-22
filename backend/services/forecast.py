@@ -1,4 +1,4 @@
-"""Everything still expected this month: regular income and subscription charges.
+"""Everything still expected, this month and later: regular income and subscription charges.
 
 One list for the overview, the calendar and the transactions page, so that removing a
 prediction changes all of them.
@@ -19,6 +19,10 @@ from backend.services.subscription_detector import RULES, add_months
 
 # A predicted date can shift a little when new payments come in.
 SAME_PAYMENT = timedelta(days=3)
+# A charge not seen for this long after its date seems to have stopped.
+STOPPED_AFTER = timedelta(days=7)
+MONTHS_AHEAD = 12
+HISTORY_SIZE = 12
 
 
 @dataclass(frozen=True)
@@ -32,6 +36,8 @@ class Prediction:
     account_id: int | None = None
     subscription_id: int | None = None
     category_id: int | None = None
+    rhythm: str = ""
+    based_on: tuple[Transaction, ...] = ()  # the payments behind it, newest first
 
 
 def active_subscriptions(session: Session) -> list[Subscription]:
@@ -54,29 +60,37 @@ def predictions(session: Session, today: date, until: date) -> list[Prediction]:
             e.amount_cents,
             is_late=e.planned_on < today,
             account_id=e.account_id,
+            category_id=e.category_id,
+            rhythm=e.rhythm,
+            based_on=e.based_on,
         )
         for e in expected_income(session, today, until, skipped.contains)
     ]
-    latest = _latest_charges(session)
+    start = today.replace(day=1)
+    charges = _charges(session)
     for subscription in active_subscriptions(session):
-        on = next(_occurrences(subscription, skipped), None)
-        if on is None or not today.replace(day=1) <= on <= until:
-            continue
-        result.append(
-            Prediction(
-                "charge",
-                subscription_source(subscription),
-                subscription.name,
-                on,
-                -subscription.amount_cents,
-                is_late=on < today,
-                account_id=latest[subscription.id].account_id
-                if subscription.id in latest
-                else None,
-                subscription_id=subscription.id,
-                category_id=_category(subscription, latest),
+        history = charges.get(subscription.id, [])
+        for index, on in enumerate(_occurrences(subscription, skipped)):
+            stopped = index == 0 and on < min(start, today - STOPPED_AFTER)
+            if stopped or on > until:
+                break
+            if on < start:
+                continue
+            result.append(
+                Prediction(
+                    "charge",
+                    subscription_source(subscription),
+                    subscription.name,
+                    on,
+                    -subscription.amount_cents,
+                    is_late=on < today,
+                    account_id=history[-1].account_id if history else None,
+                    subscription_id=subscription.id,
+                    category_id=_category(subscription, charges),
+                    rhythm=subscription.cadence.value,
+                    based_on=tuple(reversed(history[-HISTORY_SIZE:])),
+                )
             )
-        )
     return sorted(result, key=lambda p: (p.on, p.name))
 
 
@@ -109,23 +123,26 @@ def _occurrences(subscription: Subscription, skipped: Dismissals) -> Iterator[da
 
 def subscription_categories(session: Session) -> dict[int, int | None]:
     """The category of each recurring cost: its own, or else that of its newest charge."""
-    latest = _latest_charges(session)
-    return {s.id: _category(s, latest) for s in session.scalars(select(Subscription))}
+    charges = _charges(session)
+    return {s.id: _category(s, charges) for s in session.scalars(select(Subscription))}
 
 
-def _category(subscription: Subscription, latest: dict[int, Transaction]) -> int | None:
-    if subscription.category_id is None and subscription.id in latest:
-        return latest[subscription.id].category_id
+def _category(subscription: Subscription, charges: dict[int, list[Transaction]]) -> int | None:
+    if subscription.category_id is None and subscription.id in charges:
+        return charges[subscription.id][-1].category_id
     return subscription.category_id
 
 
-def _latest_charges(session: Session) -> dict[int, Transaction]:
-    charges = session.scalars(
+def _charges(session: Session) -> dict[int, list[Transaction]]:
+    """The payments of each recurring cost, oldest first."""
+    result: dict[int, list[Transaction]] = {}
+    for charge in session.scalars(
         select(Transaction)
         .where(Transaction.subscription_id.is_not(None))
         .order_by(Transaction.booked_on, Transaction.id)
-    )
-    return {charge.subscription_id: charge for charge in charges}  # the last one wins
+    ):
+        result.setdefault(charge.subscription_id, []).append(charge)
+    return result
 
 
 # --- Removing predictions ---
