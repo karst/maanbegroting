@@ -5,13 +5,15 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { Providers } from "./components/Providers";
 import { Shell } from "./components/Shell";
 import { useToast } from "./components/Toast";
-import { Loaded } from "./components/ui";
+import { Button, Loaded } from "./components/ui";
 import { sessionEnded } from "./lib/api";
+import { isEmbedded } from "./lib/embedded";
 import { useApi } from "./lib/hooks";
 import i18n from "./lib/i18n";
 import type { Status } from "./lib/types";
 import { Accounts } from "./pages/Accounts";
 import { Dashboard } from "./pages/Dashboard";
+import { Energy } from "./pages/Energy";
 import { Login, Setup } from "./pages/Entry";
 import { Subscriptions } from "./pages/Subscriptions";
 import { Transactions } from "./pages/Transactions";
@@ -42,6 +44,8 @@ function Gate() {
       {({ is_initialized, is_authenticated, reset_allowed }) =>
         !is_initialized ? (
           <Setup onDone={enter} />
+        ) : !is_authenticated && isEmbedded ? (
+          <FrameEnded onRetry={enter} />
         ) : !is_authenticated ? (
           <Login resetAllowed={reset_allowed} onDone={enter} />
         ) : (
@@ -49,6 +53,18 @@ function Gate() {
         )
       }
     </Loaded>
+  );
+}
+
+/** Never the login screen inside another page: a password does not belong there. */
+function FrameEnded({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <main className="grid min-h-dvh place-content-center justify-items-center gap-5 p-6 text-center">
+      <h1 className="text-2xl">{t("home.frame_ended")}</h1>
+      <p className="max-w-prose text-ink-2">{t("home.frame_ended_hint")}</p>
+      <Button onClick={onRetry}>{t("home.try_again")}</Button>
+    </main>
   );
 }
 
@@ -82,6 +98,7 @@ function Home() {
             <Route path="/budget" element={<Budget />} />
             <Route path="/subscriptions" element={<Subscriptions />} />
             <Route path="/accounts" element={<Accounts />} />
+            <Route path="/energy" element={<Energy />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

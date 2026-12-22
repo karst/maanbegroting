@@ -39,3 +39,15 @@ export function centsToInput(cents: number, language: string): string {
 export const toMonth = (weekly: number) => Math.round((weekly * 52) / 12);
 export const toWeek = (monthly: number) => Math.round((monthly * 12) / 52);
 export const wholeEuro = (cents: number) => Math.round(cents / 100) * 100;
+
+/** Tariffs need more decimals than cents: they are in millionths of a euro. */
+export function parseTariff(text: string): number | null {
+  const value = text.replace(/[€\s\u00a0]/g, "").replace(",", ".");
+  if (!/^-?\d{1,3}(\.\d{1,6})?$/.test(value)) return null;
+  return Math.round(Number(value) * 1_000_000);
+}
+
+export function tariffToInput(microeur: number, language: string): string {
+  const text = (microeur / 1_000_000).toFixed(6).replace(/0{1,4}$/, "");
+  return language === "nl" ? text.replace(".", ",") : text;
+}

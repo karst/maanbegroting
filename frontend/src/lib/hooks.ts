@@ -6,8 +6,13 @@ import { formatCents } from "./money";
 import type { Account, CategoryGroup, Transaction } from "./types";
 
 /** GET with caching. The path is the key. */
-export function useApi<T>(path: string, enabled = true) {
-  return useQuery<T, ApiError>({ queryKey: [path], queryFn: () => api<T>(path), enabled });
+export function useApi<T>(path: string, enabled = true, everyMs: number | false = false) {
+  return useQuery<T, ApiError>({
+    queryKey: [path],
+    queryFn: () => api<T>(path),
+    enabled,
+    refetchInterval: everyMs,
+  });
 }
 
 export const useAccounts = () => useApi<Account[]>("/accounts");

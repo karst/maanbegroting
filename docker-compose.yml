@@ -26,5 +26,25 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Lets Home Assistant on the same network find the app by itself. It only announces
+  # PUBLIC_BASE_URL and has no data. Not needed? Remove this part.
+  discovery:
+    image: ghcr.io/karst/maanbegroting:latest
+    command: ["python", "-m", "backend.announce"]
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8746}
+    healthcheck:
+      disable: true
+    volumes:
+      - type: tmpfs
+        target: /data
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
 volumes:
   app_data:

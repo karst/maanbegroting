@@ -542,7 +542,8 @@
     "not_a_main_account": "Choose a personal or joint account.",
     "already_in_app": "This account is already in the app.",
     "shares_not_100": "The shares must add up to 100%.",
-    "not_a_savings_account": "Choose a savings account."
+    "not_a_savings_account": "Choose a savings account.",
+    "only_in_the_app": "This can only be done in the app itself, not inside Home Assistant."
   },
   "predictions": {
     "title": "Still expected this month",
@@ -864,5 +865,87 @@
     "goal_removed": "Goal removed",
     "save": "Save",
     "saved": "Saved"
+  },
+  "home": {
+    "offer": "Show this app in Home Assistant",
+    "ended": "The connection was ended",
+    "what": "You get your budget as a page in Home Assistant, your totals as sensors, and a yearly forecast from your energy and water meters.",
+    "connect": "Connect",
+    "connected": "Connected",
+    "who": "Can open it: {{names}}",
+    "last_seen": "Last contact on {{when}}",
+    "disconnect": "Disconnect",
+    "sure": "Yes, disconnect",
+    "disconnected": "Home Assistant is disconnected",
+    "step_install": "In Home Assistant, open Settings, then Marketplace, and choose ‘Add from link’. Paste github.com/karst/maanbegroting and install it.",
+    "step_restart": "Restart Home Assistant if it asks for that.",
+    "step_add": "Open Settings, then Devices & services. Maanbegroting is waiting there under ‘Discovered’. Not there? Choose ‘Add integration’ and search for Maanbegroting.",
+    "step_code": "Type the code from this screen.",
+    "show_code": "Show the code",
+    "valid_until": "Works until {{when}}, and only once",
+    "address": "Does it ask for the address of the app? That is {{url}}",
+    "frame_ended": "No connection with Home Assistant",
+    "frame_ended_hint": "This page did not get a session from Home Assistant. Try again, or open the app itself.",
+    "try_again": "Try again"
+  },
+  "energy": {
+    "title": "Energy and water",
+    "intro": "What this contract year will cost, from the meters in Home Assistant.",
+    "none": "No meters yet",
+    "none_hint": "Connect Home Assistant under Accounts. Its first readings arrive within minutes.",
+    "kind": {
+      "energy": "Energy",
+      "water": "Water"
+    },
+    "status": {
+      "buffer": "Money back",
+      "on_track": "On track",
+      "risk": "Risk of paying extra"
+    },
+    "year": "{{from}} to {{to}}",
+    "expected": "Expected this contract year",
+    "advance": "You pay in advance",
+    "back": "Expected back",
+    "extra": "Expected to pay extra",
+    "advised": "An advance of {{amount}} a month would fit.",
+    "actual": "On average {{amount}} a month.",
+    "early": "This is a rough estimate: there are only a few months of readings. It follows how use is usually spread over a year.",
+    "factor_bank": "Corrected by {{percent}} with what you really paid.",
+    "factor_statement": "Corrected by {{percent}} with your last yearly bill.",
+    "set": "Fill in your contract",
+    "set_hint": "With your tariffs and advance the app can work out what the year will cost.",
+    "missing": "Fill in the tariff of {{names}}",
+    "change": "Change contract",
+    "utility": {
+      "electricity": "Electricity",
+      "solar_export": "Sent back",
+      "gas": "Gas",
+      "water": "Water"
+    },
+    "so_far": "{{amount}} so far",
+    "estimated": "about {{amount}} in the year",
+    "start": "Start of your contract year",
+    "start_hint": "The date of your yearly bill. Only day and month matter.",
+    "tariff": {
+      "electricity": "Electricity, euros per kWh",
+      "solar_export": "Sent back, euros per kWh you receive",
+      "gas": "Gas, euros per m³",
+      "water": "Water, euros per m³"
+    },
+    "tariff_hint": "Including tax, for example {{example}}",
+    "return_hint": "Until the end of 2026 what you send back is netted against your use. From 2027 you get this amount instead. Take off what your supplier charges for it.",
+    "fixed": "Fixed costs a month",
+    "fixed_hint": "Standing charge and network costs, minus the tax reduction. Can be below zero.",
+    "pays_actual": "I pay each month for what I used",
+    "advance_month": "Advance a month",
+    "advance_hint": "From your bank: {{amount}}. Leave empty to follow that.",
+    "statement": "Your last yearly bill",
+    "statement_hint": "Optional. Makes the forecast more precise when the app has readings from that year.",
+    "from_": "From",
+    "to": "Until",
+    "cost": "Total costs, before what you had paid",
+    "save": "Save contract",
+    "saved": "Contract saved",
+    "statement_incomplete": "Fill in both dates and the amount, or leave all three empty."
   }
 }

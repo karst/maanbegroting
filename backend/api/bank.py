@@ -22,6 +22,7 @@ from backend.api.deps import (
     found,
     read_upload,
     require_user,
+    require_web_login,
 )
 from backend.config import Settings
 from backend.enums import ConnectionStatus
@@ -115,7 +116,7 @@ def status(db: Db, request: Request, settings: AppSettings) -> BankStatus:
     )
 
 
-@router.put("/app")
+@router.put("/app", dependencies=[Depends(require_web_login)])
 def set_up(
     file: UploadFile,
     db: Db,
@@ -154,7 +155,7 @@ def set_up(
     return {"ok": True}
 
 
-@router.delete("/app")
+@router.delete("/app", dependencies=[Depends(require_web_login)])
 def forget_app(db: Db, request: Request) -> dict[str, bool]:
     if db.scalar(_in_use):
         raise HTTPException(409, "bank_still_connected")
@@ -173,7 +174,7 @@ def list_banks(request: Request, country: str = "NL") -> list[str]:
         raise HTTPException(502, error.code) from None
 
 
-@router.post("/connections", status_code=201)
+@router.post("/connections", status_code=201, dependencies=[Depends(require_web_login)])
 def connect(
     body: ConnectIn, db: Db, request: Request, settings: AppSettings, user: CurrentUser
 ) -> dict[str, str]:
@@ -288,7 +289,7 @@ def sync_now(db: Db, request: Request) -> dict[str, int]:
     return {"added": added}
 
 
-@router.delete("/connections/{connection_id}")
+@router.delete("/connections/{connection_id}", dependencies=[Depends(require_web_login)])
 def remove_connection(connection_id: RowId, db: Db, request: Request) -> dict[str, bool]:
     with sync_lock:
         disconnect(db, request.app.state.bank_provider, found(db, BankConnection, connection_id))

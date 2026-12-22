@@ -14,3 +14,4 @@ pypdf==7.4.2
 pytesseract==0.3.13
 pillow==13.0.0
 tzdata==2026.6
+zeroconf==0.154.0

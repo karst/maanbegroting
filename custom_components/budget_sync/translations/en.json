@@ -1,1 +1,133 @@
-{ "title": "Budget Sync" }
+{
+  "title": "Maanbegroting",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Maanbegroting",
+        "description": "In the app, open Accounts, go to Home Assistant and tap 'Connect'. Type the code it shows here. It works for ten minutes.",
+        "data": {
+          "url": "Address of the app",
+          "code": "Code from the app"
+        },
+        "data_description": {
+          "url": "For example https://budget.example.com. It has to start with https."
+        }
+      },
+      "access": {
+        "title": "Who and which meters",
+        "description": "Only the administrators you pick can open the budget. The meters come from your energy dashboard; the app uses them for its yearly forecast.",
+        "data": {
+          "users": "Who may open the budget",
+          "electricity": "Electricity used",
+          "solar_export": "Electricity sent back",
+          "gas": "Gas",
+          "water": "Water"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Connect again",
+        "description": "The connection was ended in the app. Open Accounts there, go to Home Assistant, tap 'Connect' and type the new code here.",
+        "data": {
+          "code": "Code from the app"
+        }
+      },
+      "discovered": {
+        "title": "Maanbegroting was found",
+        "description": "Your budget app was found at {url}. Is that the right address? Then open it, go to Accounts, then Home Assistant, tap 'Connect', and type the code here.",
+        "data": {
+          "code": "Code from the app"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Fill in the address of the app. It has to start with https.",
+      "wrong_code": "This code is not right or has expired. Get a new one in the app.",
+      "cannot_connect": "The app cannot be reached at this address.",
+      "nobody": "Pick at least one person."
+    },
+    "abort": {
+      "single_instance_allowed": "The app is already connected.",
+      "reauth_successful": "The app is connected again.",
+      "invalid_discovery": "This is not the address of a budget app.",
+      "already_configured": "The app is already connected."
+    },
+    "flow_title": "{name}"
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Access and meters",
+        "description": "Only the administrators you pick can open the budget. The meters come from your energy dashboard; the app uses them for its yearly forecast.",
+        "data": {
+          "users": "Who may open the budget",
+          "electricity": "Electricity used",
+          "solar_export": "Electricity sent back",
+          "gas": "Gas",
+          "water": "Water"
+        }
+      }
+    },
+    "error": {
+      "nobody": "Pick at least one person."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "left_to_spend": {
+        "name": "Left to spend"
+      },
+      "per_day": {
+        "name": "Left to spend per day"
+      },
+      "spent": {
+        "name": "Spent this month"
+      },
+      "received": {
+        "name": "Received this month"
+      },
+      "upcoming": {
+        "name": "Fixed costs still to come"
+      },
+      "set_aside": {
+        "name": "Moved to savings this month"
+      },
+      "still_to_save": {
+        "name": "Still to set aside"
+      },
+      "month_end": {
+        "name": "Expected at the end of the month"
+      },
+      "emergency_saved": {
+        "name": "Emergency fund"
+      },
+      "emergency_percent": {
+        "name": "Emergency fund filled"
+      },
+      "energy_status": {
+        "name": "Energy forecast",
+        "state": {
+          "buffer": "Money back",
+          "on_track": "On track",
+          "risk": "Risk of paying extra"
+        }
+      },
+      "energy_difference": {
+        "name": "Expected energy settlement"
+      },
+      "energy_year": {
+        "name": "Energy this contract year"
+      },
+      "water_year": {
+        "name": "Water this contract year"
+      }
+    }
+  },
+  "exceptions": {
+    "revoked": {
+      "message": "The connection was ended in the app."
+    },
+    "unreachable": {
+      "message": "The app cannot be reached: {error}"
+    }
+  }
+}

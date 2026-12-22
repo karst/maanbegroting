@@ -1,1 +1,133 @@
-{ "title": "Budget Sync" }
+{
+  "title": "Maanbegroting",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Maanbegroting koppelen",
+        "description": "Open in de app Rekeningen, ga naar Home Assistant en tik op 'Koppelen'. Typ hier de code die je ziet. Die werkt tien minuten.",
+        "data": {
+          "url": "Adres van de app",
+          "code": "Code uit de app"
+        },
+        "data_description": {
+          "url": "Bijvoorbeeld https://budget.example.com. Het moet met https beginnen."
+        }
+      },
+      "access": {
+        "title": "Wie en welke meters",
+        "description": "Alleen de beheerders die je kiest, kunnen de begroting openen. De meters komen uit je energiedashboard; de app gebruikt ze voor de jaarprognose.",
+        "data": {
+          "users": "Wie mag de begroting openen",
+          "electricity": "Verbruikte stroom",
+          "solar_export": "Teruggeleverde stroom",
+          "gas": "Gas",
+          "water": "Water"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Opnieuw koppelen",
+        "description": "De koppeling is in de app verbroken. Open daar Rekeningen, ga naar Home Assistant, tik op 'Koppelen' en typ hier de nieuwe code.",
+        "data": {
+          "code": "Code uit de app"
+        }
+      },
+      "discovered": {
+        "title": "Maanbegroting gevonden",
+        "description": "Je begrotingsapp is gevonden op {url}. Klopt dat adres? Open de app, ga naar Rekeningen, dan Home Assistant, tik op 'Koppelen' en typ hier de code.",
+        "data": {
+          "code": "Code uit de app"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Vul het adres van de app in. Het moet met https beginnen.",
+      "wrong_code": "Deze code klopt niet of is verlopen. Haal een nieuwe op in de app.",
+      "cannot_connect": "De app is niet bereikbaar op dit adres.",
+      "nobody": "Kies minstens één persoon."
+    },
+    "abort": {
+      "single_instance_allowed": "De app is al gekoppeld.",
+      "reauth_successful": "De app is weer gekoppeld.",
+      "invalid_discovery": "Dit is geen adres van een begrotingsapp.",
+      "already_configured": "De app is al gekoppeld."
+    },
+    "flow_title": "{name}"
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Toegang en meters",
+        "description": "Alleen de beheerders die je kiest, kunnen de begroting openen. De meters komen uit je energiedashboard; de app gebruikt ze voor de jaarprognose.",
+        "data": {
+          "users": "Wie mag de begroting openen",
+          "electricity": "Verbruikte stroom",
+          "solar_export": "Teruggeleverde stroom",
+          "gas": "Gas",
+          "water": "Water"
+        }
+      }
+    },
+    "error": {
+      "nobody": "Kies minstens één persoon."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "left_to_spend": {
+        "name": "Nog te besteden"
+      },
+      "per_day": {
+        "name": "Nog te besteden per dag"
+      },
+      "spent": {
+        "name": "Uitgegeven deze maand"
+      },
+      "received": {
+        "name": "Ontvangen deze maand"
+      },
+      "upcoming": {
+        "name": "Vaste lasten nog te komen"
+      },
+      "set_aside": {
+        "name": "Naar sparen verplaatst deze maand"
+      },
+      "still_to_save": {
+        "name": "Nog opzij te zetten"
+      },
+      "month_end": {
+        "name": "Verwacht aan het eind van de maand"
+      },
+      "emergency_saved": {
+        "name": "Noodfonds"
+      },
+      "emergency_percent": {
+        "name": "Noodfonds gevuld"
+      },
+      "energy_status": {
+        "name": "Energieprognose",
+        "state": {
+          "buffer": "Geld terug",
+          "on_track": "Op koers",
+          "risk": "Risico op bijbetalen"
+        }
+      },
+      "energy_difference": {
+        "name": "Verwachte energieafrekening"
+      },
+      "energy_year": {
+        "name": "Energie dit contractjaar"
+      },
+      "water_year": {
+        "name": "Water dit contractjaar"
+      }
+    }
+  },
+  "exceptions": {
+    "revoked": {
+      "message": "De koppeling is in de app verbroken."
+    },
+    "unreachable": {
+      "message": "De app is niet bereikbaar: {error}"
+    }
+  }
+}

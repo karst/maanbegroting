@@ -22,6 +22,8 @@ from backend.api import (
     budget,
     credit_card,
     documents,
+    energy,
+    home_assistant,
     own_parties,
     plan,
     transactions,
@@ -129,6 +131,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = prepare_database(settings)
         if not app.state.bank_from_env:
             app.state.bank_provider = _stored_bank_provider(app)
+        home_assistant.load_origins(app)
         schedule = asyncio.create_task(_sync_forever(app))
         yield
         schedule.cancel()
@@ -144,6 +147,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.make_bank_provider = EnableBanking
     app.state.bank_provider = _bank_provider_from_env(settings)
     app.state.bank_from_env = app.state.bank_provider is not None
+    app.state.ha_pairing = None
+    app.state.ha_origins = []
 
     def wipe_everything() -> None:
         with sync_lock:
@@ -156,6 +161,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             _fill_database(app.state.engine, settings)
             if not app.state.bank_from_env:
                 app.state.bank_provider = None
+            app.state.ha_pairing = None
+            home_assistant.load_origins(app)
 
     app.state.wipe = wipe_everything
 
@@ -169,7 +176,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             response = await call_next(request)
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-            "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+            "object-src 'none'; base-uri 'none'; frame-ancestors "
+            + (" ".join(app.state.ha_origins) or "'none'")
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -184,7 +192,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(bank.public_router)
     app.include_router(bank.router)
-    for module in (accounts, documents, transactions, budget, credit_card, own_parties, plan):
+    app.include_router(home_assistant.router)
+    app.include_router(home_assistant.device_router)
+    for module in (
+        accounts,
+        documents,
+        transactions,
+        budget,
+        credit_card,
+        energy,
+        own_parties,
+        plan,
+    ):
         app.include_router(module.router, dependencies=[Depends(require_user)])
 
     # Last, so it only sees unknown paths. Logged out they look like any other route.

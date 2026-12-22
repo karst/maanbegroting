@@ -49,14 +49,23 @@ AppVault = Annotated[Vault, Depends(get_vault)]
 Today = Annotated[date, Depends(get_today)]
 
 
+def bearer_token(request: Request) -> str | None:
+    kind, _, token = request.headers.get("authorization", "").partition(" ")
+    return token.strip() if kind.lower() == "bearer" else None
+
+
 def current_session(request: Request, db: Db) -> AuthSession | None:
-    token = request.cookies.get(SESSION_COOKIE)
+    """A login by cookie, or the panel in Home Assistant by token. A token is never backed
+    up by a cookie: once the link is gone, the panel has to stop working."""
+    token, kind = bearer_token(request), SessionKind.HA_IFRAME
+    if token is None:
+        token, kind = request.cookies.get(SESSION_COOKIE), SessionKind.WEB
     if not token:
         return None
     return db.scalar(
         select(AuthSession).where(
             AuthSession.token_hash == hash_token(token),
-            AuthSession.kind == SessionKind.WEB,
+            AuthSession.kind == kind,
             AuthSession.revoked_at.is_(None),
             AuthSession.expires_at > datetime.now(UTC),
         )
@@ -67,6 +76,14 @@ def require_user(db: Db, session: Annotated[AuthSession | None, Depends(current_
     if session is None:
         raise HTTPException(401, "unauthorized")
     return db.get_one(User, session.user_id)
+
+
+def require_web_login(session: Annotated[AuthSession | None, Depends(current_session)]) -> None:
+    """For what decides who has access: that needs the password and 2FA."""
+    if session is None:
+        raise HTTPException(401, "unauthorized")
+    if session.kind != SessionKind.WEB:
+        raise HTTPException(403, "only_in_the_app")
 
 
 CurrentUser = Annotated[User, Depends(require_user)]

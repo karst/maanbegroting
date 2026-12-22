@@ -18,6 +18,7 @@ PUBLIC = {
     "/api/auth/logout",
     "/api/auth/reset",
     "/api/bank/callback",
+    "/api/ha/connect",  # needs a code from the app
 }
 
 

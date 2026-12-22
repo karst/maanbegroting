@@ -1,0 +1,4 @@
+# The newest Home Assistant that the test tools support, with the versions it prescribes.
+pytest-homeassistant-custom-component==0.13.375
+home-assistant-frontend==20260930.5
+habluetooth==7.1.2

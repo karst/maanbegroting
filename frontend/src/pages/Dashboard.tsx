@@ -3,6 +3,7 @@ import { Check, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { EnergyCard } from "../components/EnergyCard";
 import { CardStatements } from "../components/CardStatements";
 import { GettingStarted } from "../components/GettingStarted";
 import { MonthStrip } from "../components/MonthStrip";
@@ -41,6 +42,7 @@ export function Dashboard() {
             <OwnQuestions />
             <InboxStack />
             <Radar radar={data.radar} />
+            <EnergyCard />
           </>
         )}
       </Loaded>

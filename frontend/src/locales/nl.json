@@ -542,7 +542,8 @@
     "not_a_main_account": "Kies een persoonlijke of gezamenlijke rekening.",
     "already_in_app": "Deze rekening staat al in de app.",
     "shares_not_100": "De delen moeten samen 100% zijn.",
-    "not_a_savings_account": "Kies een spaarrekening."
+    "not_a_savings_account": "Kies een spaarrekening.",
+    "only_in_the_app": "Dit kan alleen in de app zelf, niet binnen Home Assistant."
   },
   "predictions": {
     "title": "Nog verwacht deze maand",
@@ -864,5 +865,87 @@
     "goal_removed": "Doel verwijderd",
     "save": "Opslaan",
     "saved": "Opgeslagen"
+  },
+  "home": {
+    "offer": "Toon deze app in Home Assistant",
+    "ended": "De koppeling is verbroken",
+    "what": "Je krijgt je begroting als pagina in Home Assistant, je totalen als sensoren, en een jaarprognose op basis van je energie- en watermeters.",
+    "connect": "Koppelen",
+    "connected": "Gekoppeld",
+    "who": "Kan hem openen: {{names}}",
+    "last_seen": "Laatste contact op {{when}}",
+    "disconnect": "Ontkoppelen",
+    "sure": "Ja, ontkoppelen",
+    "disconnected": "Home Assistant is ontkoppeld",
+    "step_install": "Open in Home Assistant Instellingen, dan Marketplace, en kies voor toevoegen via een link. Plak github.com/karst/maanbegroting en installeer het.",
+    "step_restart": "Herstart Home Assistant als het daarom vraagt.",
+    "step_add": "Open Instellingen, dan Apparaten en diensten. Maanbegroting staat daar klaar bij ‘Ontdekt’. Niet te zien? Kies ‘Integratie toevoegen’ en zoek Maanbegroting.",
+    "step_code": "Typ de code van dit scherm.",
+    "show_code": "Toon de code",
+    "valid_until": "Werkt tot {{when}}, en maar één keer",
+    "address": "Vraagt hij om het adres van de app? Dat is {{url}}",
+    "frame_ended": "Geen verbinding met Home Assistant",
+    "frame_ended_hint": "Deze pagina kreeg geen sessie van Home Assistant. Probeer het opnieuw, of open de app zelf.",
+    "try_again": "Opnieuw proberen"
+  },
+  "energy": {
+    "title": "Energie en water",
+    "intro": "Wat dit contractjaar gaat kosten, op basis van de meters in Home Assistant.",
+    "none": "Nog geen meters",
+    "none_hint": "Koppel Home Assistant bij Rekeningen. De eerste standen komen binnen een paar minuten.",
+    "kind": {
+      "energy": "Energie",
+      "water": "Water"
+    },
+    "status": {
+      "buffer": "Geld terug",
+      "on_track": "Op koers",
+      "risk": "Risico op bijbetalen"
+    },
+    "year": "{{from}} tot en met {{to}}",
+    "expected": "Verwacht dit contractjaar",
+    "advance": "Je betaalt als termijnbedrag",
+    "back": "Verwacht terug",
+    "extra": "Verwacht bij te betalen",
+    "advised": "Een termijnbedrag van {{amount}} per maand zou passen.",
+    "actual": "Gemiddeld {{amount}} per maand.",
+    "early": "Dit is een ruwe schatting: er zijn pas een paar maanden aan standen. Hij volgt hoe verbruik meestal over een jaar verdeeld is.",
+    "factor_bank": "Gecorrigeerd met {{percent}} op basis van wat je echt betaalde.",
+    "factor_statement": "Gecorrigeerd met {{percent}} op basis van je laatste jaarafrekening.",
+    "set": "Vul je contract in",
+    "set_hint": "Met je tarieven en termijnbedrag kan de app uitrekenen wat het jaar gaat kosten.",
+    "missing": "Vul het tarief in van {{names}}",
+    "change": "Contract wijzigen",
+    "utility": {
+      "electricity": "Stroom",
+      "solar_export": "Teruggeleverd",
+      "gas": "Gas",
+      "water": "Water"
+    },
+    "so_far": "{{amount}} tot nu toe",
+    "estimated": "ongeveer {{amount}} in het jaar",
+    "start": "Begin van je contractjaar",
+    "start_hint": "De datum van je jaarafrekening. Alleen dag en maand tellen.",
+    "tariff": {
+      "electricity": "Stroom, euro per kWh",
+      "solar_export": "Teruglevering, euro per kWh die je krijgt",
+      "gas": "Gas, euro per m³",
+      "water": "Water, euro per m³"
+    },
+    "tariff_hint": "Inclusief belasting, bijvoorbeeld {{example}}",
+    "return_hint": "Tot en met 2026 wordt wat je teruglevert weggestreept tegen je verbruik. Vanaf 2027 krijg je dit bedrag. Trek er de terugleverkosten van je leverancier af.",
+    "fixed": "Vaste kosten per maand",
+    "fixed_hint": "Vastrecht en netbeheer, min de belastingvermindering. Kan onder nul zijn.",
+    "pays_actual": "Ik betaal elke maand wat ik heb verbruikt",
+    "advance_month": "Termijnbedrag per maand",
+    "advance_hint": "Volgens je bank: {{amount}}. Laat leeg om dat te volgen.",
+    "statement": "Je laatste jaarafrekening",
+    "statement_hint": "Niet verplicht. Maakt de prognose preciezer als de app standen uit dat jaar heeft.",
+    "from_": "Van",
+    "to": "Tot en met",
+    "cost": "Totale kosten, vóór aftrek van wat je had betaald",
+    "save": "Contract opslaan",
+    "saved": "Contract opgeslagen",
+    "statement_incomplete": "Vul beide datums en het bedrag in, of laat ze alle drie leeg."
   }
 }

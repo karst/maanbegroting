@@ -1,11 +1,26 @@
 {
   "domain": "budget_sync",
-  "name": "Budget Sync",
-  "codeowners": ["@karst"],
-  "config_flow": false,
-  "documentation": "https://github.com/karst/maanbegroting",
+  "name": "Maanbegroting",
+  "after_dependencies": [
+    "energy"
+  ],
+  "codeowners": [
+    "@karst"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "http",
+    "panel_custom",
+    "recorder",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/karst/maanbegroting#home-assistant",
   "integration_type": "service",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/karst/maanbegroting/issues",
-  "version": "0.0.1"
+  "single_config_entry": true,
+  "version": "1.0.0",
+  "zeroconf": [
+    "_maanbegroting._tcp.local."
+  ]
 }

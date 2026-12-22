@@ -590,6 +590,8 @@ class CategorizationRule(Base):
 
 
 class HaLink(Base):
+    """The connected Home Assistant. It contacts this app, never the other way around."""
+
     __tablename__ = "ha_links"
     __table_args__ = (UniqueConstraint("ha_base_url", "ha_user_id"),)
 
@@ -598,38 +600,47 @@ class HaLink(Base):
     ha_base_url: Mapped[str] = mapped_column(String(255))
     ha_user_id: Mapped[str] = mapped_column(String(64))
     ha_is_admin: Mapped[bool] = mapped_column(default=False)
+    # The administrators that were picked: id -> name.
+    allowed_users: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    # Every address this Home Assistant is opened at; only these may show the app.
+    origins: Mapped[list[str]] = mapped_column(default=list)
     status: Mapped[e.HaLinkStatus] = mapped_column(
         key_enum(e.HaLinkStatus), default=e.HaLinkStatus.ACTIVE
     )
     link_secret_hash: Mapped[str] = mapped_column(String(255))
+    last_seen_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
 
-class HaEnergyConfig(Base):
-    """Entity mapping and tariffs per utility. Tariffs are in millionths of a euro per
-    unit, because a kWh price such as 0.25347 does not fit in whole cents."""
+class EnergyUsage(Base):
+    """What the meters measured in one day, in kWh or cubic metres."""
 
-    __tablename__ = "ha_energy_config"
-    __table_args__ = (UniqueConstraint("ha_link_id", "utility"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    ha_link_id: Mapped[int] = mapped_column(ForeignKey("ha_links.id", ondelete="CASCADE"))
-    utility: Mapped[e.Utility] = mapped_column(key_enum(e.Utility))
-    entity_id: Mapped[str] = mapped_column(String(255))
-    tariff_microeur_per_unit: Mapped[int | None]
-    fixed_monthly_cents: Mapped[int] = mapped_column(Cents, default=0)
-    advance_monthly_cents: Mapped[int] = mapped_column(Cents, default=0)
-
-
-class HaEnergySnapshot(Base):
     __tablename__ = "ha_energy_snapshots"
-    __table_args__ = (UniqueConstraint("ha_link_id", "utility", "measured_at"),)
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    ha_link_id: Mapped[int] = mapped_column(ForeignKey("ha_links.id", ondelete="CASCADE"))
-    utility: Mapped[e.Utility] = mapped_column(key_enum(e.Utility))
-    entity_id: Mapped[str] = mapped_column(String(255))
-    meter_reading: Mapped[float]
-    unit: Mapped[str] = mapped_column(String(16))
-    measured_at: Mapped[datetime]
+    utility: Mapped[e.Utility] = mapped_column(key_enum(e.Utility), primary_key=True)
+    day: Mapped[date] = mapped_column(primary_key=True)
+    amount: Mapped[float]
+
+
+class EnergyContract(Base):
+    """One for energy and one for water. Tariffs are in millionths of a euro per unit,
+    because a kWh price such as 0.25347 does not fit in whole cents."""
+
+    __tablename__ = "energy_contracts"
+
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    starts_on: Mapped[date]  # the contract year turns on this day
+    electricity_microeur: Mapped[int | None]
+    return_microeur: Mapped[int | None]
+    gas_microeur: Mapped[int | None]
+    water_microeur: Mapped[int | None]
+    # Below zero when the tax reduction is more than the fixed costs.
+    fixed_monthly_cents: Mapped[int] = mapped_column(Cents, default=0)
+    advance_monthly_cents: Mapped[int | None] = mapped_column(Cents)
+    # Pays each month for what was used, instead of an advance.
+    pays_actual: Mapped[bool] = mapped_column(default=False)
+    # The last yearly bill, to correct the calculation with.
+    statement_from: Mapped[date | None]
+    statement_to: Mapped[date | None]
+    statement_cents: Mapped[int | None] = mapped_column(Cents)

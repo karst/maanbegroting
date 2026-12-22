@@ -1,3 +1,5 @@
+import { frameToken, isEmbedded } from "./embedded";
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -15,13 +17,24 @@ type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export async function api<T>(path: string, method: Method = "GET", body?: unknown): Promise<T> {
   const isForm = body instanceof FormData;
-  let response: Response;
-  try {
-    response = await fetch(`/api${path}`, {
+  const send = (token: string | null) =>
+    fetch(`/api${path}`, {
       method,
-      headers: body && !isForm ? { "Content-Type": "application/json" } : undefined,
+      headers: {
+        ...(body && !isForm ? { "Content-Type": "application/json" } : {}),
+        ...(isEmbedded ? { Authorization: `Bearer ${token ?? "none"}` } : {}),
+      },
       body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
     });
+  let response: Response;
+  try {
+    const token = isEmbedded ? await frameToken() : null;
+    response = await send(token);
+    // The session in Home Assistant is short; a new one continues where this one ended.
+    if (isEmbedded && response.status === 401) {
+      const fresh = await frameToken(token);
+      if (fresh) response = await send(fresh);
+    }
   } catch {
     throw new ApiError(0, "offline", null);
   }

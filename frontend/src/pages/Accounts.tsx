@@ -2,6 +2,7 @@ import { CornerDownRight, Plus, RefreshCw, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BankSetup } from "../components/BankSetup";
+import { HomeAssistant } from "../components/HomeAssistant";
 import { OwnPartyAccounts } from "../components/OwnParties";
 import {
   Amount,
@@ -17,6 +18,7 @@ import {
 } from "../components/ui";
 import { ApiError, api } from "../lib/api";
 import { formatMoment, todayIso } from "../lib/dates";
+import { isEmbedded } from "../lib/embedded";
 import { useAccounts, useApi, useErrorText, useMoney, useSave } from "../lib/hooks";
 import { ACCOUNT_TYPES, type Account, type AccountType, type BankStatus, type Scope } from "../lib/types";
 
@@ -74,7 +76,9 @@ export function Accounts() {
         </Button>
       </section>
       <OwnPartyAccounts />
-      <BankSection />
+      {/* Access is only arranged after a login with password and 2FA. */}
+      {!isEmbedded && <BankSection />}
+      <HomeAssistant />
       {open === "new" && <AccountForm account={null} onClose={() => setOpen(null)} />}
       {open && open !== "new" && <AccountSheet account={open} onClose={() => setOpen(null)} />}
     </div>

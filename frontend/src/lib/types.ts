@@ -436,3 +436,58 @@ export interface OwnPartyList {
   own: { id: number; name: string; iban: string | null }[];
   suggested: { name: string; in_cents: number; out_cents: number; transaction_id: number }[];
 }
+
+export type Utility = "electricity" | "solar_export" | "gas" | "water";
+
+export interface EnergyContract {
+  starts_on: string;
+  electricity_microeur: number | null;
+  return_microeur: number | null;
+  gas_microeur: number | null;
+  water_microeur: number | null;
+  fixed_monthly_cents: number;
+  advance_monthly_cents: number | null;
+  pays_actual: boolean;
+  statement_from: string | null;
+  statement_to: string | null;
+  statement_cents: number | null;
+}
+
+export interface EnergyForecast {
+  kind: "energy" | "water";
+  is_set: boolean;
+  settings: EnergyContract | null;
+  year_from: string;
+  year_to: string;
+  usage: {
+    utility: Utility;
+    unit: string;
+    measured: number;
+    expected: number;
+    days_measured: number;
+  }[];
+  /** Meters without a tariff. */
+  missing: Utility[];
+  is_early: boolean;
+  factor: number | null;
+  factor_from: "bank" | "statement" | null;
+  usual_advance_cents: number | null;
+  advance_monthly_cents: number | null;
+  advance_year_cents: number | null;
+  expected_cents: number | null;
+  difference_cents: number | null;
+  advised_monthly_cents: number | null;
+  status: "buffer" | "on_track" | "risk" | null;
+}
+
+export interface EnergyReport {
+  meters: Utility[];
+  contracts: EnergyForecast[];
+}
+
+export interface HomeLink {
+  status: "none" | "active" | "revoked";
+  users: string[];
+  origins: string[];
+  last_seen_at: string | null;
+}

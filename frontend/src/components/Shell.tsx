@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink } from "react-router";
 import { api } from "../lib/api";
+import { isEmbedded } from "../lib/embedded";
 import { useErrorText } from "../lib/hooks";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { useToast } from "./Toast";
@@ -38,9 +39,11 @@ export function Shell({ children }: { children: ReactNode }) {
         <img src="/icon.svg" alt="" className="size-10 md:hidden" />
         <div className="flex items-center gap-1">
           <LanguageSwitch saveToAccount />
-          <IconButton label={t("auth.log_out")} onClick={logout}>
-            <LogOut size={20} />
-          </IconButton>
+          {!isEmbedded && (
+            <IconButton label={t("auth.log_out")} onClick={logout}>
+              <LogOut size={20} />
+            </IconButton>
+          )}
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 pt-4 pb-32 md:px-8 md:pb-16">{children}</main>

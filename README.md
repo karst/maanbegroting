@@ -4,8 +4,7 @@ Self-hosted personal finance app: bank transactions, automatic categories and su
 detection, receipts and payslips, a monthly budget, and a Home Assistant integration.
 Dutch and English.
 
-> **Status: step 3.** The app is usable. Importing your own budget file, the Home Assistant
-> integration and the energy forecast are still to come.
+> The app is usable. Importing your own budget file is still to come.
 
 ## Run
 
@@ -46,6 +45,31 @@ the application ID in `.env` as `ENABLE_BANKING_APP_ID` instead. Those come firs
 
 The consent ends after at most 180 days and is renewed the same way as connecting. New
 transactions are fetched three times a day.
+
+## Home Assistant
+
+Needs Home Assistant 2026.11 or newer and an `https` address in `PUBLIC_BASE_URL`.
+
+1. In Home Assistant: **Settings**, **Marketplace**, **Add from link**, and paste
+   `https://github.com/karst/maanbegroting`. Install it, and restart when it asks for that.
+2. In **Settings**, **Devices & services**, Maanbegroting waits under *Discovered*. If not, use
+   **Add integration**.
+3. Type the code that the app shows under **Accounts**, **Home Assistant**.
+
+You get:
+
+- the app as a panel, only for the administrators you pick;
+- totals as sensors: no names, account numbers or transactions;
+- a forecast of what energy and water will cost this contract year, from the meters in your
+  energy dashboard.
+
+Home Assistant contacts the app, never the other way around. It gets its own secret, and the
+panel gets sessions of 15 minutes. Disconnecting, in the app or in Home Assistant, ends all of
+that at once. Changing access or the bank connection is not possible from the panel.
+
+It is found by itself because of the `discovery` service in the compose file, which announces
+`PUBLIC_BASE_URL` on your network and nothing else. This works on the same machine or the same
+network, when Home Assistant runs on the network of its machine, as it normally does.
 
 ## Develop
 
@@ -88,12 +112,16 @@ check the file it writes.
 | `backend/services/subscription_detector.py` | Finds monthly, quarterly and yearly charges |
 | `backend/services/doc_parser.py` | Reads receipts and payslips locally |
 | `backend/services/ingest.py` | One way in for all transactions, without doubles |
-| `backend/services/insights.py` | Briefing, safe-to-spend, inbox, budget proposal |
+| `backend/services/insights.py` | Briefing, safe-to-spend, inbox |
+| `backend/services/plan.py` | Budget plan: fixed costs, jars, yearly bills, savings goals |
+| `backend/services/energy.py` | Yearly forecast for energy and water |
+| `backend/announce.py` | Lets Home Assistant find the app on the network |
 | `backend/api/` | Endpoints; everything but the login needs a session |
 | `backend/providers/` | Bank connection behind one `BankProvider` interface |
 | `backend/migrations/` | Database versions, applied at startup |
 | `frontend/` | React app; texts are in `src/locales` |
-| `custom_components/budget_sync/` | Home Assistant integration, placeholder |
+| `custom_components/budget_sync/` | Home Assistant integration |
+| `tests_home_assistant/` | Its tests, inside a real Home Assistant (Python 3.14) |
 
 ## Privacy
 
