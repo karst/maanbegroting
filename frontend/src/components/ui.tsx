@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { currentPeriod, formatPeriod, shiftPeriod } from "../lib/dates";
 import { useErrorText, useMoney } from "../lib/hooks";
 import { centsToInput, parseCents } from "../lib/money";
+import { useSheetGestures } from "../lib/sheet";
 
 const BUTTON = {
   filled: "bg-primary text-on-primary hover:bg-on-primary-box",
@@ -234,6 +235,7 @@ export function Sheet({
   const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  useSheetGestures(ref, onClose);
   useEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
@@ -254,7 +256,9 @@ export function Sheet({
       }}
       onMouseDown={(event) => event.target === ref.current && onClose()}
     >
-      <div className="p-5 pb-8 md:p-7">
+      <div className="p-5 pt-3 pb-8 md:p-7">
+        {/* Shows on phones that the card can be swiped away. */}
+        <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-ink-3 md:hidden" aria-hidden />
         <header className="mb-5 flex items-start justify-between gap-4">
           <h2 id={titleId} className="pt-1.5 text-2xl">
             {title}

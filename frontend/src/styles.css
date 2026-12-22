@@ -37,6 +37,11 @@
     color: var(--color-ink);
     -webkit-tap-highlight-color: transparent;
   }
+  /* Something wider than the screen would also make Firefox on Android treat the page as
+     taller than the screen, which puts the menu and cards partly out of sight. */
+  #root {
+    overflow-x: clip;
+  }
   body {
     min-height: 100dvh;
     font-size: 1rem;
@@ -153,6 +158,7 @@
   }
   dialog.sheet::backdrop {
     background: rgb(0 0 0 / 0.65);
+    opacity: var(--shade, 1);
   }
   @starting-style {
     dialog.sheet[open] {
