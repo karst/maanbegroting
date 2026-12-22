@@ -194,7 +194,7 @@ test("logging out asks for a login and fetches nothing else", async () => {
   });
   const user = userEvent.setup();
   render(<App />);
-  await screen.findByText("Start with an account");
+  await screen.findByText("Welcome");
   await user.click(screen.getByRole("button", { name: "Log out" }));
   await screen.findByRole("button", { name: "Log in" });
   const after = server.calls.slice(server.calls.findIndex((c) => c.key === "POST /api/auth/logout"));

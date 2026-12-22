@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Steps } from "../components/BankSetup";
 import { LanguageSwitch } from "../components/LanguageSwitch";
 import { Button, Checkbox, Field, Note, Sheet } from "../components/ui";
 import { ApiError, api } from "../lib/api";
@@ -44,6 +45,7 @@ interface Started {
   setup_token: string;
   totp_secret: string;
   qr_svg: string;
+  otpauth_uri: string;
 }
 
 export function Setup({ onDone }: { onDone: () => void }) {
@@ -139,6 +141,13 @@ function ConfirmCode(props: {
           alt={t("setup.qr_alt")}
           className="mx-auto w-56 rounded-[28px] bg-white p-2"
         />
+        <Steps items={["app", "scan", "code"].map((key) => t(`setup.scan_${key}`))} />
+        <a
+          href={props.started.otpauth_uri}
+          className="morph inline-flex min-h-12 items-center justify-center bg-surface-3 px-6 text-center font-semibold hover:bg-line md:hidden"
+        >
+          {t("setup.same_phone")}
+        </a>
         <details className="text-sm text-ink-2">
           <summary className="min-h-8 font-medium text-primary">{t("setup.cannot_scan")}</summary>
           <p className="mt-2">{t("setup.type_secret")}</p>

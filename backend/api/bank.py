@@ -2,18 +2,30 @@
 
 import ipaddress
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from cryptography.exceptions import UnsupportedAlgorithm
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.responses import RedirectResponse
+from jwt import PyJWTError
 from pydantic import BaseModel, Field
 from sqlalchemy import Engine, delete, select, update
 from sqlalchemy.orm import Session
 
-from backend.api.deps import AppSettings, CurrentUser, Db, RowId, found, require_user
+from backend.api.deps import (
+    AppSettings,
+    AppVault,
+    CurrentUser,
+    Db,
+    RowId,
+    found,
+    read_upload,
+    require_user,
+)
 from backend.config import Settings
 from backend.enums import ConnectionStatus
-from backend.models import BankConnection
+from backend.models import BankApp, BankConnection
 from backend.providers.base import BankError, BankProvider
 from backend.security import hash_token, new_token
 from backend.services.bank_sync import (
@@ -32,6 +44,8 @@ public_router = APIRouter(prefix="/api/bank", tags=["bank"])
 
 CONSENT_TIME = timedelta(minutes=30)
 MAX_CONSENT = timedelta(days=180)
+MAX_KEY_BYTES = 20 * 1024
+_APP_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.I)
 
 
 class ConnectionOut(BaseModel):
@@ -47,12 +61,19 @@ class ConnectionOut(BaseModel):
 class BankStatus(BaseModel):
     is_configured: bool
     redirect_url: str
+    # Set up in the app and not in use yet, so it can still be done over.
+    can_reset: bool
     connections: list[ConnectionOut]
 
 
 class ConnectIn(BaseModel):
     bank_name: str = Field(max_length=120)
     country: str = Field(default="NL", pattern=r"^[A-Z]{2}$")
+
+
+_in_use = (
+    select(BankConnection.id).where(BankConnection.status != ConnectionStatus.PENDING).limit(1)
+)
 
 
 def _redirect_url(settings: Settings) -> str:
@@ -76,6 +97,7 @@ def status(db: Db, request: Request, settings: AppSettings) -> BankStatus:
     return BankStatus(
         is_configured=request.app.state.bank_provider is not None,
         redirect_url=_redirect_url(settings),
+        can_reset=db.get(BankApp, 1) is not None and not db.scalar(_in_use),
         connections=[
             ConnectionOut(
                 id=c.id,
@@ -91,6 +113,56 @@ def status(db: Db, request: Request, settings: AppSettings) -> BankStatus:
             for c in connections
         ],
     )
+
+
+@router.put("/app")
+def set_up(
+    file: UploadFile,
+    db: Db,
+    request: Request,
+    vault: AppVault,
+    app_id: str = Form(default="", max_length=100),
+) -> dict[str, bool]:
+    """Takes the key file from Enable Banking, whose name is the application ID. It is only
+    kept when Enable Banking accepts it."""
+    if request.app.state.bank_from_env:
+        raise HTTPException(409, "set_on_server")
+    identifier = _APP_ID.fullmatch(app_id.strip()) if app_id.strip() else None
+    if not app_id.strip():
+        identifier = _APP_ID.search(file.filename or "")
+    if identifier is None:
+        raise HTTPException(422, "app_id_needed")
+    try:
+        key = read_upload(file, MAX_KEY_BYTES).decode()
+        provider = request.app.state.make_bank_provider(identifier[0].lower(), key)
+    except (ValueError, TypeError, UnsupportedAlgorithm):
+        raise HTTPException(422, "not_a_key_file") from None
+    try:
+        provider.banks("NL")
+    except BankError as error:
+        if error.code == "unreachable":
+            raise HTTPException(502, "unreachable") from None
+        log.warning("Enable Banking refused the key: %s", error.code)
+        raise HTTPException(422, "key_refused") from None
+    except (ValueError, TypeError, PyJWTError):  # a key of another kind
+        raise HTTPException(422, "not_a_key_file") from None
+    row = db.get(BankApp, 1) or BankApp()
+    row.app_id, row.private_key_encrypted = identifier[0].lower(), vault.encrypt(key)
+    db.add(row)
+    db.commit()
+    request.app.state.bank_provider = provider
+    return {"ok": True}
+
+
+@router.delete("/app")
+def forget_app(db: Db, request: Request) -> dict[str, bool]:
+    if db.scalar(_in_use):
+        raise HTTPException(409, "bank_still_connected")
+    if row := db.get(BankApp, 1):
+        db.delete(row)
+        db.commit()
+        request.app.state.bank_provider = None
+    return {"ok": True}
 
 
 @router.get("/banks")

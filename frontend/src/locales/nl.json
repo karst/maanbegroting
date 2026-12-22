@@ -171,24 +171,28 @@
   },
   "setup": {
     "title": "Kies je wachtwoord",
-    "intro": "Je bent de eerste hier, dus deze app wordt van jou. Daarna stel je tweestapsverificatie (2FA) in.",
+    "intro": "Je bent hier de eerste, dus deze app wordt van jou. Kies een wachtwoord dat je nergens anders gebruikt. Daarna voeg je een tweede slot toe met je telefoon, omdat in deze app je bankgegevens staan.",
     "password_hint": "Minstens 12 tekens",
     "repeat_password": "Herhaal wachtwoord",
     "too_short": "Gebruik minstens 12 tekens.",
     "not_the_same": "De wachtwoorden zijn niet hetzelfde.",
-    "scan_title": "Scan de QR-code",
-    "scan_intro": "Gebruik een authenticator-app op je telefoon en vul de code in die verschijnt.",
+    "scan_title": "Voeg een tweede slot toe met je telefoon",
+    "scan_intro": "Vanaf nu log je in met je wachtwoord én een code van je telefoon. Alleen een gestolen wachtwoord is dan niet genoeg.",
     "qr_alt": "QR-code voor je authenticator-app",
     "cannot_scan": "Scannen lukt niet",
     "type_secret": "Voer deze sleutel handmatig in je authenticator-app in:",
     "turn_on": "2FA inschakelen",
     "other_password": "Ander wachtwoord kiezen",
-    "codes_title": "Bewaar je herstelcodes",
-    "codes_intro": "Hiermee kom je binnen als je je telefoon kwijt bent. Je ziet ze alleen nu.",
+    "codes_title": "Bewaar deze noodcodes",
+    "codes_intro": "Telefoon kwijt? Dan kom je met een van deze codes toch binnen. Je ziet ze alleen nu, dus bewaar ze ergens anders dan op je telefoon, bijvoorbeeld in een wachtwoordmanager of op papier.",
     "copy_codes": "Codes kopiëren",
     "copied": "Gekopieerd",
     "codes_saved": "Ik heb de codes bewaard",
-    "open_app": "App openen"
+    "open_app": "App openen",
+    "scan_app": "Open een authenticator-app op je telefoon. Nog geen app? Installeer bijvoorbeeld Google Authenticator of 2FAS.",
+    "scan_scan": "Kies in die app om een account toe te voegen en scan het vierkant hierboven.",
+    "scan_code": "De app toont nu 6 cijfers die elke 30 seconden veranderen. Vul ze hieronder in.",
+    "same_phone": "Op deze telefoon? Open de authenticator-app"
   },
   "reset": {
     "title": "Alles wissen en opnieuw beginnen",
@@ -198,9 +202,8 @@
     "erase": "Alles wissen"
   },
   "welcome": {
-    "title": "Begin met een rekening",
-    "text": "Koppel je bank of importeer een CSV-bestand. Daarna zie je hier wat je deze maand nog kunt uitgeven en kan de app een begroting voorstellen.",
-    "start": "Rekening toevoegen"
+    "title": "Welkom",
+    "text": "Deze app laat zien wat je deze maand nog kunt uitgeven, waar je geld blijft en wat eraan komt. Daarvoor heeft de app eerst je transacties nodig."
   },
   "safe": {
     "title": "Nog vrij te besteden",
@@ -428,7 +431,7 @@
   },
   "accounts": {
     "none": "Nog geen rekeningen",
-    "none_hint": "Voeg een rekening toe om een CSV-bestand te importeren, of koppel hieronder je bank.",
+    "none_hint": "Laat je bank de app vullen met de uitleg hieronder, of voeg zelf een rekening toe om een CSV-bestand te importeren.",
     "add": "Rekening toevoegen",
     "edit": "Rekening aanpassen",
     "save": "Rekening opslaan",
@@ -460,7 +463,7 @@
   "import": {
     "choose": "CSV-bestand importeren",
     "busy": "Bezig met importeren…",
-    "hint": "ING en PayPal worden herkend. Dubbele transacties worden overgeslagen.",
+    "hint": "Bestanden van ING en PayPal worden herkend. Bij ING: log in op Mijn ING, kies ‘Af- en bijschrijvingen downloaden’ en daarna CSV. Dezelfde periode twee keer importeren is geen probleem.",
     "added_one": "1 transactie toegevoegd.",
     "added_other": "{{count}} transacties toegevoegd.",
     "skipped_one": "1 stond er al in.",
@@ -495,14 +498,7 @@
     "renew": "Toestemming vernieuwen",
     "disconnect": "Ontkoppelen",
     "sure_disconnect": "Ja, ontkoppelen",
-    "disconnected": "Bank ontkoppeld. Je transacties blijven bewaard.",
-    "not_set_up": "Om je bank automatisch te koppelen gebruikt de app Enable Banking. Dat is gratis voor je eigen rekeningen. Je stelt het één keer in:",
-    "step_register": "Maak een account en registreer een applicatie voor productie op",
-    "step_redirect": "Vul daar dit adres in als redirect URL:",
-    "needs_https": "Hiervoor is een https-adres nodig. Pas PUBLIC_BASE_URL aan.",
-    "step_key": "Bewaar de private key op je server als secrets/enable_banking.pem en zet het applicatie-ID in .env als ENABLE_BANKING_APP_ID.",
-    "step_link": "Kies bij Enable Banking ‘Activate by linking accounts’ en koppel de rekeningen die je wilt gebruiken.",
-    "step_restart": "Start de app opnieuw. Hier verschijnt dan een knop om je bank te koppelen."
+    "disconnected": "Bank ontkoppeld. Je transacties blijven bewaard."
   },
   "errors": {
     "unknown": "Er ging iets mis ({{code}}). Probeer het opnieuw.",
@@ -534,7 +530,12 @@
     "not_a_card_statement": "Dit is geen creditcardafschrift dat de app kan lezen. Het werkt met de PDF-afschriften van ING.",
     "statement_incomplete": "Niet elke regel kon worden gelezen: het totaal klopt niet. Er is niets toegevoegd. Gebruik de originele pdf.",
     "unreadable_file": "Dit bestand kan niet worden geopend. Is het beschadigd of beveiligd met een wachtwoord?",
-    "statement_differs": "Deze periode heeft al een ander afschrift. Kies het bestand opnieuw om ze te vergelijken."
+    "statement_differs": "Deze periode heeft al een ander afschrift. Kies het bestand opnieuw om ze te vergelijken.",
+    "app_id_needed": "Vul de application ID in zoals die bij Enable Banking staat.",
+    "not_a_key_file": "Dit is niet het sleutelbestand. Kies het bestand dat eindigt op .pem, dat je na het registreren hebt gedownload.",
+    "key_refused": "Enable Banking accepteert dit bestand niet. Heb je je net geregistreerd? Wacht dan een minuut en probeer het opnieuw. Anders hoort het bestand bij een andere of verwijderde registratie.",
+    "bank_still_connected": "Ontkoppel eerst je bank.",
+    "set_on_server": "De sleutel is al ingesteld op de server, in het .env-bestand."
   },
   "predictions": {
     "title": "Nog verwacht deze maand",
@@ -639,5 +640,108 @@
     "undo_name": "{{name}} is niet mijn eigen rekening",
     "undone": "Dit geld telt weer mee",
     "not_in_app": "Is de andere kant je eigen rekening, maar staat die niet in deze app? Dan tellen deze en alle andere transacties ermee niet meer mee."
+  },
+  "guide": {
+    "progress": "Stap {{step}} van {{total}}",
+    "back": "Terug",
+    "copy": "Kopieer",
+    "copy_name": "{{name}} kopiëren",
+    "new_tab": "opent in een nieuw tabblad",
+    "start_over": "Ander sleutelbestand gebruiken",
+    "start": {
+      "title": "Laat je bank de app vanzelf vullen",
+      "text": "Banken delen transacties alleen via een bedrijf met een vergunning. Deze app gebruikt daarvoor Enable Banking. Je meldt je daar één keer aan, voor jezelf. Daarna komen je transacties vanzelf binnen, drie keer per dag.",
+      "safe": "De app kan alleen kijken. Betalen of geld verplaatsen kan nooit.",
+      "free": "Gratis voor je eigen rekeningen.",
+      "time": "Duurt ongeveer 10 minuten. Houd je bankapp bij de hand. Je kunt halverwege stoppen: deze uitleg onthoudt waar je was.",
+      "go": "Beginnen"
+    },
+    "https": {
+      "title": "Geef deze app eerst een https-adres",
+      "text": "Banken sturen mensen alleen terug naar een beveiligd adres, en dat heeft deze app nog niet. Regel er een met een tunnel of reverse proxy, zet het in het .env-bestand naast je docker-compose.yml en start de app opnieuw:"
+    },
+    "account": {
+      "title": "Meld je aan bij Enable Banking",
+      "open": "Open Enable Banking met de knop hieronder.",
+      "email": "Vul je e-mailadres in. Je hoeft geen wachtwoord te bedenken.",
+      "link": "Open de e-mail die je krijgt en tik op de link. Je bent dan ingelogd.",
+      "go": "Enable Banking openen",
+      "done": "Ik ben ingelogd"
+    },
+    "register": {
+      "title": "Registreer deze app daar",
+      "open": "Tik bovenaan op ‘API applications’ en zoek ‘Add a new application’.",
+      "production": "Kies bij Environment ‘Production’. Sandbox heeft alleen nepbanken.",
+      "generate": "Laat de keuze voor de sleutel staan: maak hem in de browser (generate in the browser).",
+      "go": "API applications openen",
+      "copy": "Kopieer dit nu naar de vakken met dezelfde naam:",
+      "name": "Application name",
+      "redirect": "Allowed redirect URLs",
+      "description": "Application description",
+      "description_value": "Mijn eigen huishoudboekje",
+      "privacy": "Privacy URL",
+      "terms": "Terms URL",
+      "email": "Vul bij ‘Email for data protection matters’ je eigen e-mailadres in.",
+      "finish": "Tik op ‘Register’. Je browser downloadt dan een klein bestand dat eindigt op .pem. Dat heb je in de volgende stap nodig.",
+      "help": "Er staat ‘Invalid URL’",
+      "help_text": "Elk adres moet met https:// beginnen en mag geen spaties hebben. Kopieer ze opnieuw met de knoppen hierboven in plaats van ze over te typen.",
+      "done": "Ik heb het bestand"
+    },
+    "key": {
+      "title": "Geef de app het bestand dat je net hebt gedownload",
+      "text": "Kies het bestand dat eindigt op .pem. Het staat waarschijnlijk in je map Downloads, met een naam zoals deze:",
+      "choose": "Kies het .pem-bestand",
+      "checking": "Controleren bij Enable Banking…",
+      "renamed": "De bestandsnaam is veranderd. Daardoor ziet de app niet bij welke registratie het hoort. Kopieer de application ID van Enable Banking.",
+      "app_id": "Application ID",
+      "app_id_hint": "Staat bij je applicatie onder API applications. Ziet eruit als aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.",
+      "try": "Opnieuw proberen",
+      "safe": "Dit bestand is een sleutel, dus stuur het aan niemand. De app bewaart het versleuteld op je eigen server.",
+      "help": "Ik kan het bestand niet vinden",
+      "help_text": "Kijk in de map Downloads van het apparaat waarop je de registratie deed. Was dat een computer en zit je nu op je telefoon? Open deze pagina dan op die computer.\n\nIs het echt weg? Registreer dan nog een keer in de vorige stap. De oude registratie kun je verwijderen."
+    },
+    "link": {
+      "title": "Vertel Enable Banking welke rekeningen van jou zijn",
+      "key_works": "Het bestand werkt.",
+      "text": "Bij gratis gebruik toont Enable Banking alleen rekeningen die je daar eerst koppelt. Vergeet je er een, dan verschijnt die hier niet.",
+      "open": "Ga terug naar API applications en zoek Maanbegroting.",
+      "bank": "Tik op ‘Activate by linking accounts’. Kies je land, je bank en persoonlijk gebruik (personal).",
+      "each": "Log in bij je bank en koppel elke rekening die je hier wilt zien. Dus ook je gezamenlijke rekening en spaarrekening, als je bank die toont.",
+      "help": "Er staat al ‘Active’",
+      "help_text": "Dat betekent alleen dat de registratie werkt. Kijk of je rekeningen er echt bij staan. Zo niet, koppel ze dan alsnog.",
+      "done": "Al mijn rekeningen zijn gekoppeld"
+    },
+    "connect": {
+      "title": "Koppel je bank aan deze app",
+      "text": "De laatste stap. Je logt nog één keer in bij je bank, nu om deze app toestemming te geven.",
+      "choose": "Tik op ‘Bank koppelen’ en kies je bank.",
+      "approve": "Keur het goed in je bankapp.",
+      "back": "Je komt vanzelf hier terug en je transacties verschijnen binnen een paar minuten.",
+      "help": "Ik ben terug, maar zie geen rekeningen",
+      "help_text": "Meestal waren de rekeningen nog niet gekoppeld bij Enable Banking. Ga één stap terug, koppel ze en koppel je bank opnieuw."
+    }
+  },
+  "start": {
+    "title": "Aan de slag",
+    "text": "Doe deze stappen op volgorde. Na elke stap doet de app meer vanzelf.",
+    "done": "Klaar",
+    "hide": "Deze lijst verbergen",
+    "transactions": {
+      "title": "Haal je transacties binnen",
+      "text": "Het makkelijkst is om je bank het te laten doen: één keer 10 minuten werk, daarna gaat het vanzelf. De app legt het stap voor stap uit. Een CSV-bestand importeren kan ook."
+    },
+    "savings": {
+      "title": "Vul het nummer van je spaarrekening in",
+      "text": "Open bij Rekeningen je spaarrekening, tik op ‘Rekening aanpassen’ en vul het nummer in. Geld dat je daarheen verplaatst, telt dan niet meer als uitgave."
+    },
+    "categories": {
+      "title": "Geef aan waar je betalingen voor zijn",
+      "text_one": "1 betaling heeft nog geen categorie.",
+      "text_other": "{{count}} betalingen hebben nog geen categorie. Begin met winkels waar je vaak komt: vink ‘Ook voor andere transacties’ aan, dan geldt één keuze voor allemaal."
+    },
+    "budget": {
+      "title": "Kies een begroting",
+      "text": "Tik op ‘Begroting laten voorstellen’. De app berekent wat je meestal uitgeeft, en jij past aan wat je wilt."
+    }
   }
 }

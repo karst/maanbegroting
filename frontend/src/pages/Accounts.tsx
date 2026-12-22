@@ -1,6 +1,7 @@
 import { Plus, RefreshCw, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { BankSetup } from "../components/BankSetup";
 import { OwnPartyAccounts } from "../components/OwnParties";
 import {
   Amount,
@@ -469,6 +470,11 @@ function BankSection() {
   const bank = useApi<BankStatus>("/bank");
   const [choosing, setChoosing] = useState(false);
   const [removing, setRemoving] = useState<number | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const isReady = bank.data !== undefined;
+  useEffect(() => {
+    if (isReady && window.location.hash === "#bank") heading.current?.scrollIntoView();
+  }, [isReady]);
   const sync = useSave(() => api<{ added: number }>("/bank/sync", "POST"));
   const connect = useSave(
     (bank_name: string) => api<{ url: string }>("/bank/connections", "POST", { bank_name, country: "NL" }),
@@ -481,7 +487,9 @@ function BankSection() {
 
   return (
     <section>
-      <h2 className="mb-3 text-2xl">{t("bank.title")}</h2>
+      <h2 ref={heading} className="mb-3 scroll-mt-4 text-2xl">
+        {t("bank.title")}
+      </h2>
       <Loaded query={bank}>
         {(status) => (
           <div className="grid grid-cols-1 gap-4">
@@ -527,12 +535,12 @@ function BankSection() {
                 </article>
               );
             })}
-            {status.is_configured ? (
+            {status.is_configured && status.connections.length > 0 ? (
               <Button className="justify-self-start" onClick={() => setChoosing(true)}>
                 {t("bank.connect")}
               </Button>
             ) : (
-              <SetupSteps redirectUrl={status.redirect_url} />
+              <BankSetup status={status} onConnect={() => setChoosing(true)} />
             )}
           </div>
         )}
@@ -541,35 +549,6 @@ function BankSection() {
         <BankPicker busy={connect.isPending} onPick={connect.mutate} onClose={() => setChoosing(false)} />
       )}
     </section>
-  );
-}
-
-function SetupSteps({ redirectUrl }: { redirectUrl: string }) {
-  const { t } = useTranslation();
-  return (
-    <div className="rounded-[28px] bg-surface-1 p-5 md:p-6">
-      <p className="text-ink-2">{t("bank.not_set_up")}</p>
-      <ol className="mt-4 grid list-decimal gap-3 pl-5 marker:text-ink-3">
-        <li>
-          {t("bank.step_register")}{" "}
-          <a href="https://enablebanking.com/cp" target="_blank" rel="noreferrer" className="font-medium text-primary underline">
-            enablebanking.com
-          </a>
-        </li>
-        <li>
-          {t("bank.step_redirect")}
-          <span className="mt-1 block rounded-[12px] bg-surface-2 px-3 py-2 text-sm break-all select-all">
-            {redirectUrl}
-          </span>
-          {!redirectUrl.startsWith("https://") && (
-            <span className="mt-1 block text-sm text-warn">{t("bank.needs_https")}</span>
-          )}
-        </li>
-        <li>{t("bank.step_key")}</li>
-        <li>{t("bank.step_link")}</li>
-        <li>{t("bank.step_restart")}</li>
-      </ol>
-    </div>
   );
 }
 

@@ -207,6 +207,19 @@ class Category(Base):
 # --- Accounts ---------------------------------------------------------------
 
 
+class BankApp(Base):
+    """The registration at Enable Banking, when it was set up in the app. Single row."""
+
+    __tablename__ = "bank_app"
+    __table_args__ = (CheckConstraint("id = 1", name="single_row"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, default=1, autoincrement=False)
+    app_id: Mapped[str] = mapped_column(String(64))
+    # Encrypted with a key derived from APP_SECRET_KEY.
+    private_key_encrypted: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class BankConnection(Base):
     """One consent at a bank. It expires, after which the user has to renew it."""
 

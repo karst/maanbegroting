@@ -171,24 +171,28 @@
   },
   "setup": {
     "title": "Choose your password",
-    "intro": "You are the first one here, so this app becomes yours. After this you set up two-step login (2FA).",
+    "intro": "You are the first one here, so this app becomes yours. Choose a password that you use nowhere else. After this you add a second lock with your phone, because this app holds your bank data.",
     "password_hint": "At least 12 characters",
     "repeat_password": "Repeat password",
     "too_short": "Use at least 12 characters.",
     "not_the_same": "The passwords are not the same.",
-    "scan_title": "Scan the QR code",
-    "scan_intro": "Use an authenticator app on your phone and enter the code it shows.",
+    "scan_title": "Add a second lock with your phone",
+    "scan_intro": "From now on you log in with your password and a code from your phone. So a stolen password alone is not enough.",
     "qr_alt": "QR code for your authenticator app",
     "cannot_scan": "I can't scan it",
     "type_secret": "Enter this key in your authenticator app by hand:",
     "turn_on": "Turn on 2FA",
     "other_password": "Choose another password",
-    "codes_title": "Save your recovery codes",
-    "codes_intro": "These let you in if you lose your phone. You only see them now.",
+    "codes_title": "Save these emergency codes",
+    "codes_intro": "Lost your phone? Then one of these codes lets you in instead. You only see them now, so save them somewhere other than your phone, for example in a password manager or on paper.",
     "copy_codes": "Copy codes",
     "copied": "Copied",
     "codes_saved": "I have saved the codes",
-    "open_app": "Open the app"
+    "open_app": "Open the app",
+    "scan_app": "Open an authenticator app on your phone. No app yet? Install for example Google Authenticator or 2FAS.",
+    "scan_scan": "In that app choose to add an account, and scan the square above.",
+    "scan_code": "The app now shows 6 digits that change every 30 seconds. Enter them below.",
+    "same_phone": "On this phone? Open the authenticator app"
   },
   "reset": {
     "title": "Erase everything and start over",
@@ -198,9 +202,8 @@
     "erase": "Erase everything"
   },
   "welcome": {
-    "title": "Start with an account",
-    "text": "Connect your bank or import a CSV file. After that you see here what you can still spend this month, and the app can propose a budget.",
-    "start": "Add an account"
+    "title": "Welcome",
+    "text": "This app shows what you can still spend this month, where your money goes, and what is coming. For that it needs your transactions first."
   },
   "safe": {
     "title": "Left to spend",
@@ -428,7 +431,7 @@
   },
   "accounts": {
     "none": "No accounts yet",
-    "none_hint": "Add an account to import a CSV file, or connect your bank below.",
+    "none_hint": "Let your bank fill the app with the guide below, or add an account yourself to import a CSV file.",
     "add": "Add account",
     "edit": "Edit account",
     "save": "Save account",
@@ -460,7 +463,7 @@
   "import": {
     "choose": "Import CSV file",
     "busy": "Importing…",
-    "hint": "ING and PayPal are recognised. Duplicates are skipped.",
+    "hint": "ING and PayPal files are recognised. At ING: log in at Mijn ING, choose to download your transactions (‘Af- en bijschrijvingen downloaden’) and pick CSV. Importing the same period twice is no problem.",
     "added_one": "1 transaction added.",
     "added_other": "{{count}} transactions added.",
     "skipped_one": "1 was already there.",
@@ -495,14 +498,7 @@
     "renew": "Renew permission",
     "disconnect": "Disconnect",
     "sure_disconnect": "Yes, disconnect",
-    "disconnected": "Bank disconnected. Your transactions are kept.",
-    "not_set_up": "To connect your bank automatically the app uses Enable Banking. It is free for your own accounts. You set it up once:",
-    "step_register": "Create an account and register an application for production at",
-    "step_redirect": "Enter this address there as the redirect URL:",
-    "needs_https": "This needs an https address. Change PUBLIC_BASE_URL.",
-    "step_key": "Save the private key on your server as secrets/enable_banking.pem and put the application ID in .env as ENABLE_BANKING_APP_ID.",
-    "step_link": "At Enable Banking choose ‘Activate by linking accounts’ and link the accounts you want to use.",
-    "step_restart": "Restart the app. A button to connect your bank then appears here."
+    "disconnected": "Bank disconnected. Your transactions are kept."
   },
   "errors": {
     "unknown": "Something went wrong ({{code}}). Try again.",
@@ -534,7 +530,12 @@
     "not_a_card_statement": "This is not a credit card statement the app can read. It works with the PDF statements of ING.",
     "statement_incomplete": "Not every line could be read: the total does not add up. Nothing was added. Use the original PDF.",
     "unreadable_file": "This file cannot be opened. Is it damaged or locked with a password?",
-    "statement_differs": "This period already has another statement. Choose the file again to compare them."
+    "statement_differs": "This period already has another statement. Choose the file again to compare them.",
+    "app_id_needed": "Enter the application ID as shown at Enable Banking.",
+    "not_a_key_file": "This is not the key file. Choose the file that ends in .pem, which you downloaded after registering.",
+    "key_refused": "Enable Banking does not accept this file. Did you just register? Then wait a minute and try again. Otherwise the file belongs to another or a deleted registration.",
+    "bank_still_connected": "Disconnect your bank first.",
+    "set_on_server": "The key is already set on the server, in the .env file."
   },
   "predictions": {
     "title": "Still expected this month",
@@ -639,5 +640,108 @@
     "undo_name": "{{name}} is not my own account",
     "undone": "This money counts again",
     "not_in_app": "Is the other side your own account, but not in this app? Then this and all other transactions with it no longer count."
+  },
+  "guide": {
+    "progress": "Step {{step}} of {{total}}",
+    "back": "Back",
+    "copy": "Copy",
+    "copy_name": "Copy {{name}}",
+    "new_tab": "opens in a new tab",
+    "start_over": "Use another key file",
+    "start": {
+      "title": "Let your bank fill the app by itself",
+      "text": "Banks only share transactions through a licensed company. This app uses one called Enable Banking. You sign up there once, for yourself. After that your transactions come in by themselves, three times a day.",
+      "safe": "The app can only look. It can never pay or move money.",
+      "free": "Free for your own accounts.",
+      "time": "Takes about 10 minutes. Have your bank app at hand. You can stop halfway: this guide remembers where you were.",
+      "go": "Start"
+    },
+    "https": {
+      "title": "First give this app an https address",
+      "text": "Banks only send people back to a secure address, and this app does not have one yet. Set one up with a tunnel or reverse proxy, put it in the .env file next to your docker-compose.yml, and start the app again:"
+    },
+    "account": {
+      "title": "Sign up at Enable Banking",
+      "open": "Open Enable Banking with the button below.",
+      "email": "Enter your email address. There is no password to think of.",
+      "link": "Open the email you get and tap the link in it. You are then logged in.",
+      "go": "Open Enable Banking",
+      "done": "I am logged in"
+    },
+    "register": {
+      "title": "Register this app there",
+      "open": "Tap ‘API applications’ at the top, and look for ‘Add a new application’.",
+      "production": "At Environment choose ‘Production’. Sandbox only has fake banks.",
+      "generate": "Leave the choice for the key as it is: generate it in the browser.",
+      "go": "Open API applications",
+      "copy": "Now copy these into the boxes with the same name:",
+      "name": "Application name",
+      "redirect": "Allowed redirect URLs",
+      "description": "Application description",
+      "description_value": "My own household budget",
+      "privacy": "Privacy URL",
+      "terms": "Terms URL",
+      "email": "At ‘Email for data protection matters’ enter your own email address.",
+      "finish": "Tap ‘Register’. Your browser then downloads a small file that ends in .pem. You need it in the next step.",
+      "help": "It says ‘Invalid URL’",
+      "help_text": "Every address has to start with https:// and have no spaces. Copy them again with the buttons above rather than typing them.",
+      "done": "I have the file"
+    },
+    "key": {
+      "title": "Give the app the file you just downloaded",
+      "text": "Choose the file that ends in .pem. It is probably in your Downloads folder, with a name like this:",
+      "choose": "Choose the .pem file",
+      "checking": "Checking with Enable Banking…",
+      "renamed": "The file name was changed, so the app cannot see which registration it belongs to. Copy the application ID from Enable Banking.",
+      "app_id": "Application ID",
+      "app_id_hint": "Shown with your application under API applications. It looks like aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.",
+      "try": "Try again",
+      "safe": "This file is a key, so do not send it to anyone. The app stores it encrypted on your own server.",
+      "help": "I cannot find the file",
+      "help_text": "Look in the Downloads folder of the device on which you registered. Did you do that on a computer and are you on your phone now? Then open this page on that computer.\n\nIs it really gone? Then register once more in the previous step. You can delete the old registration."
+    },
+    "link": {
+      "title": "Tell Enable Banking which accounts are yours",
+      "key_works": "The file works.",
+      "text": "For free use, Enable Banking only shows accounts that you link there first. Forget one, and it will not appear here.",
+      "open": "Go back to API applications and find Maanbegroting.",
+      "bank": "Tap ‘Activate by linking accounts’. Choose your country, your bank and personal use.",
+      "each": "Log in at your bank, and link every account you want to see here. So also your joint account and savings, if your bank shows them.",
+      "help": "It already says ‘Active’",
+      "help_text": "That only means the registration works. Check that your accounts are really listed there. If not, link them anyway.",
+      "done": "All my accounts are linked"
+    },
+    "connect": {
+      "title": "Connect your bank to this app",
+      "text": "The last step. You log in at your bank once more, this time to give this app permission.",
+      "choose": "Tap ‘Connect a bank’ and choose your bank.",
+      "approve": "Approve it in your bank app.",
+      "back": "You come back here by yourself, and your transactions appear within a few minutes.",
+      "help": "I came back, but see no accounts",
+      "help_text": "Usually the accounts were not linked at Enable Banking yet. Go back one step, link them, and connect your bank again."
+    }
+  },
+  "start": {
+    "title": "Getting started",
+    "text": "Do these in order. The app does more by itself after each one.",
+    "done": "Done",
+    "hide": "Hide this list",
+    "transactions": {
+      "title": "Get your transactions in",
+      "text": "Easiest is to let your bank do it: once 10 minutes of work, then it runs by itself. The app guides you step by step. You can also import a CSV file."
+    },
+    "savings": {
+      "title": "Add your savings account number",
+      "text": "Under Accounts, open your savings account, tap ‘Edit account’ and enter its number. Then money you move there no longer counts as spending."
+    },
+    "categories": {
+      "title": "Say what your payments are for",
+      "text_one": "1 payment has no category yet.",
+      "text_other": "{{count}} payments have no category yet. Start with shops you visit often: tick ‘Also for other transactions’, and one choice covers them all."
+    },
+    "budget": {
+      "title": "Choose a budget",
+      "text": "Tap ‘Propose a budget’. The app calculates what you usually spend, and you change what you like."
+    }
   }
 }

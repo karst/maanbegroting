@@ -50,6 +50,7 @@ class FakeBank:
         self.requests = []
         self.pages = [{"transactions": [bank_tx("r1")], "continuation_key": None}]
         self.error = None
+        self.refuses_key = False
         self.accounts = [
             {
                 "uid": "uid-1",
@@ -65,6 +66,8 @@ class FakeBank:
     def __call__(self, request):
         self.requests.append(request)
         path = request.url.path
+        if self.refuses_key:
+            return httpx.Response(401, json={"code": 401, "error": "UNAUTHORIZED"})
         if path == "/aspsps":
             bank = {"name": "ING", "country": "NL", "psu_types": ["personal"]}
             bank["maximum_consent_validity"] = 90 * 86400
@@ -375,3 +378,88 @@ def test_two_accounts_in_one_consent_stay_apart_after_renewal(online, bank, db):
     connect(online, bank)
     assert len(db.scalars(select(Account)).all()) == 2
     assert len(db.scalars(select(Transaction)).all()) == 2
+
+
+# --- Setting up the connection in the app ---
+
+APP_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+
+
+@pytest.fixture
+def setup(app, client):
+    """A new installation without anything in .env, and a fake Enable Banking."""
+    server = FakeBank()
+    app.state.make_bank_provider = lambda app_id, key: EnableBanking(
+        app_id, key, transport=httpx.MockTransport(server)
+    )
+
+    def send(name=f"{APP_ID}.pem", content=PEM, **data):
+        return client.put("/api/bank/app", files={"file": (name, content)}, data=data)
+
+    return server, send
+
+
+def test_the_key_file_is_all_that_is_needed(app, client, setup):
+    server, send = setup
+    assert client.get("/api/bank").json()["is_configured"] is False
+    assert send().status_code == 200
+    status = client.get("/api/bank").json()
+    assert (status["is_configured"], status["can_reset"]) == (True, True)
+    assert client.get("/api/bank/banks").json() == ["ING"]
+    token = server.requests[-1].headers["authorization"].split()[1]
+    assert jwt.get_unverified_header(token)["kid"] == APP_ID
+
+
+def test_the_key_survives_a_restart_and_is_stored_encrypted(app, client, setup, settings):
+    setup[1]()
+    raw = (settings.data_dir / "maanbegroting.db").read_bytes()
+    raw += (settings.data_dir / "maanbegroting.db-wal").read_bytes()
+    assert b"PRIVATE KEY" not in raw and APP_ID.encode() in raw
+    from fastapi.testclient import TestClient
+
+    from backend.main import create_app
+
+    with TestClient(create_app(settings), base_url="https://budget.test") as again:
+        assert again.app.state.bank_provider is not None
+
+
+def test_a_renamed_file_asks_for_the_application_id(client, setup):
+    _, send = setup
+    # Phones and browsers add things like this to a second download.
+    assert send(name=f"{APP_ID} (1).pem").status_code == 200
+    assert send(name="key.pem").json()["detail"] == "app_id_needed"
+    assert send(name="key.pem", app_id=f" {APP_ID} ").status_code == 200
+    assert send(name="key.pem", app_id="Maanbegroting").json()["detail"] == "app_id_needed"
+
+
+def test_a_wrong_file_or_refused_key_changes_nothing(app, client, setup):
+    server, send = setup
+    assert send(content="hello").json()["detail"] == "not_a_key_file"
+    public = KEY.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    assert send(content=public).json()["detail"] == "not_a_key_file"
+    server.refuses_key = True
+    assert send().json()["detail"] == "key_refused"
+    assert client.get("/api/bank").json()["is_configured"] is False
+
+
+def test_the_key_can_be_removed_until_a_bank_is_connected(app, client, db, setup):
+    setup[1]()
+    db.add(
+        BankConnection(
+            provider="enable_banking", bank_name="ING", bank_country="NL", status="active"
+        )
+    )
+    db.commit()
+    assert client.get("/api/bank").json()["can_reset"] is False
+    assert client.delete("/api/bank/app").json()["detail"] == "bank_still_connected"
+    db.query(BankConnection).delete()
+    db.commit()
+    assert client.delete("/api/bank/app").status_code == 200
+    assert client.get("/api/bank").json()["is_configured"] is False
+
+
+def test_settings_on_the_server_come_first(app, client, setup):
+    app.state.bank_from_env = True
+    assert setup[1]().json()["detail"] == "set_on_server"

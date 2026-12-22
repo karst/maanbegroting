@@ -236,6 +236,7 @@ export interface Subscription {
 export interface BankStatus {
   is_configured: boolean;
   redirect_url: string;
+  can_reset: boolean;
   connections: {
     id: number;
     bank_name: string;

@@ -20,7 +20,7 @@ from backend.api.deps import require_user
 from backend.api.website import add_website
 from backend.config import Settings
 from backend.database import create_db_engine, migrate, wipe
-from backend.models import Account, BankConnection
+from backend.models import Account, BankApp, BankConnection
 from backend.providers.enable_banking import EnableBanking
 from backend.security import Vault
 from backend.seed import seed_structure
@@ -59,7 +59,7 @@ def _fill_database(engine: Engine, settings: Settings) -> None:
         run_detector(session)
 
 
-def _bank_provider(settings: Settings) -> EnableBanking | None:
+def _bank_provider_from_env(settings: Settings) -> EnableBanking | None:
     if not settings.enable_banking_app_id:
         return None
     try:
@@ -69,6 +69,21 @@ def _bank_provider(settings: Settings) -> EnableBanking | None:
         raise RuntimeError(
             f"ENABLE_BANKING_APP_ID is set, but its key cannot be used: {error}"
         ) from None
+
+
+def _stored_bank_provider(app: FastAPI) -> EnableBanking | None:
+    """The registration that was set up in the app itself."""
+    with Session(app.state.engine) as session:
+        stored = session.get(BankApp, 1)
+        if stored is None:
+            return None
+        try:
+            key = app.state.vault.decrypt(stored.private_key_encrypted)
+        except ValueError:
+            # APP_SECRET_KEY has changed. The app still works; the key has to be added again.
+            log.error("the stored bank key cannot be read with this APP_SECRET_KEY")
+            return None
+        return app.state.make_bank_provider(stored.app_id, key)
 
 
 async def _sync_forever(app: FastAPI) -> None:
@@ -102,6 +117,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.engine = prepare_database(settings)
+        if not app.state.bank_from_env:
+            app.state.bank_provider = _stored_bank_provider(app)
         schedule = asyncio.create_task(_sync_forever(app))
         yield
         schedule.cancel()
@@ -114,7 +131,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.vault = Vault(secret)
-    app.state.bank_provider = _bank_provider(settings)
+    app.state.make_bank_provider = EnableBanking
+    app.state.bank_provider = _bank_provider_from_env(settings)
+    app.state.bank_from_env = app.state.bank_provider is not None
 
     def wipe_everything() -> None:
         with sync_lock:
@@ -125,6 +144,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             shutil.rmtree(settings.uploads_dir, ignore_errors=True)
             settings.uploads_dir.mkdir(parents=True, exist_ok=True)
             _fill_database(app.state.engine, settings)
+            if not app.state.bank_from_env:
+                app.state.bank_provider = None
 
     app.state.wipe = wipe_everything
 

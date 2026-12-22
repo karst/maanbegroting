@@ -4,10 +4,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { CardStatements } from "../components/CardStatements";
+import { GettingStarted } from "../components/GettingStarted";
 import { MonthStrip } from "../components/MonthStrip";
 import { OwnQuestions } from "../components/OwnParties";
 import { TransactionSheet } from "../components/TransactionSheet";
-import { Amount, Button, Empty, Loaded } from "../components/ui";
+import { Amount, Button, Loaded } from "../components/ui";
 import { api } from "../lib/api";
 import { formatDay } from "../lib/dates";
 import { useAccounts, useApi, useMoney, useSave } from "../lib/hooks";
@@ -17,13 +18,24 @@ export function Dashboard() {
   const { t } = useTranslation();
   const dashboard = useApi<Data>("/dashboard");
   const accounts = useAccounts();
-  if (accounts.data?.length === 0) return <Welcome />;
+  if (accounts.data?.length === 0) {
+    return (
+      <div className="grid grid-cols-1 gap-6">
+        <div className="px-2">
+          <h1 className="text-3xl">{t("welcome.title")}</h1>
+          <p className="mt-2 max-w-prose text-ink-2">{t("welcome.text")}</p>
+        </div>
+        <GettingStarted />
+      </div>
+    );
+  }
   return (
     <div className="grid grid-cols-1 gap-8">
       <h1 className="sr-only">{t("nav.overview")}</h1>
       <Loaded query={dashboard}>
         {(data) => (
           <>
+            <GettingStarted />
             <MonthHero data={data} />
             <CardStatements period={data.today.slice(0, 7)} />
             <OwnQuestions />
@@ -33,21 +45,6 @@ export function Dashboard() {
         )}
       </Loaded>
     </div>
-  );
-}
-
-function Welcome() {
-  const { t } = useTranslation();
-  return (
-    <Empty title={t("welcome.title")}>
-      <p>{t("welcome.text")}</p>
-      <Link
-        to="/accounts"
-        className="morph mt-6 inline-flex min-h-12 items-center bg-primary px-6 font-semibold text-on-primary"
-      >
-        {t("welcome.start")}
-      </Link>
-    </Empty>
   );
 }
 

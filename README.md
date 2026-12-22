@@ -37,12 +37,12 @@ Do the first-run setup right after starting: until then, whoever opens the app f
 
 Uses [Enable Banking](https://enablebanking.com) in its free mode for your own accounts.
 
-1. Sign in to their Control Panel and register an application for **production**. As redirect
-   URL enter `<PUBLIC_BASE_URL>/api/bank/callback`, which has to be `https`.
-2. Save the private key as `secrets/enable_banking.pem`, readable for the container
-   (`chmod 644`), and put the application ID in `.env` as `ENABLE_BANKING_APP_ID`.
-3. Choose **Activate by linking accounts** and link every account you want to use.
-4. Restart the app and connect the bank from there.
+The app guides you through it under **Accounts**, one step at a time. All it needs on the server
+is an `https` address in `PUBLIC_BASE_URL`. You upload the key file from Enable Banking in the
+app, which stores it encrypted.
+
+To keep the key out of the database, put it in `secrets/enable_banking.pem` (`chmod 644`) and
+the application ID in `.env` as `ENABLE_BANKING_APP_ID` instead. Those come first.
 
 The consent ends after at most 180 days and is renewed the same way as connecting. New
 transactions are fetched three times a day.
