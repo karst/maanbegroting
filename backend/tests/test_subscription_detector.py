@@ -209,3 +209,34 @@ def test_manual_subscription_follows_its_charges(session, acc):
     charge(session, acc, "StreamFlix", ("2026-04-11", 1000))
     run_detector(session)
     assert (sub.last_seen_on, sub.next_expected_on) == (date(2026, 4, 11), date(2026, 5, 10))
+
+
+REGULAR = [
+    ("2026-08-26", 41000),
+    ("2026-09-27", 41000),
+    ("2026-10-27", 41000),
+    ("2026-11-25", 41000),
+]
+
+
+@pytest.mark.parametrize(
+    "older",
+    [
+        [("2026-03-25", 41000), ("2026-05-27", 41000)],  # a month without a charge
+        [("2026-07-08", 41000), ("2026-07-27", 41000)],  # an extra charge in between
+    ],
+)
+def test_irregular_older_history_does_not_hide_a_regular_charge(session, acc, older):
+    charge(session, acc, "Lender", *older, *REGULAR)
+    run_detector(session)
+    (sub,) = subscriptions(session)
+    assert (sub.cadence, sub.next_expected_on) == (Cadence.MONTHLY, date(2026, 12, 25))
+
+
+def test_three_regular_purchases_after_irregular_ones_are_not_enough(session, acc):
+    charge(session, acc, "Shop", ("2026-05-02", 1000), ("2026-05-20", 1000), *REGULAR_SHOP)
+    run_detector(session)
+    assert subscriptions(session) == []
+
+
+REGULAR_SHOP = [("2026-07-20", 1000), ("2026-08-20", 1000), ("2026-09-20", 1000)]

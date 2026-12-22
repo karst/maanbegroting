@@ -55,7 +55,8 @@ def _fill_database(engine: Engine, settings: Settings) -> None:
         if settings.seed_demo_data and session.scalar(select(Account.id).limit(1)) is None:
             seed_demo(session)
             run_matcher(session)
-            run_detector(session)
+        # An update may recognise more in the transactions that are already there.
+        run_detector(session)
 
 
 def _bank_provider(settings: Settings) -> EnableBanking | None:

@@ -165,3 +165,17 @@ def test_updating_from_the_first_version_keeps_the_data(settings):
     app = create_app(settings)
     with TestClient(app), app.state.engine.connect() as connection:
         assert connection.scalar(text("SELECT client_ip FROM login_attempts")) == "keep me"
+
+
+def test_an_update_looks_at_existing_transactions_again(settings):
+    from backend.models import Subscription
+    from backend.tests.factories import account, tx
+
+    app = create_app(settings)
+    with TestClient(app), Session(app.state.engine) as session:
+        acc = account(session)
+        for month in (1, 2, 3):
+            tx(session, acc, f"2026-{month:02}-01", -1000, "StreamFlix")
+        session.commit()
+    with TestClient(app), Session(app.state.engine) as session:
+        assert session.scalar(select(Subscription.name)) == "StreamFlix"

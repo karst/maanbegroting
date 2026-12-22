@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.enums import SubscriptionReview, SubscriptionTag
@@ -57,7 +57,7 @@ def predictions(session: Session, today: date, until: date) -> list[Prediction]:
         )
         for e in expected_income(session, today, until, skipped.contains)
     ]
-    accounts = _latest_accounts(session)
+    latest = _latest_charges(session)
     for subscription in active_subscriptions(session):
         on = next(_occurrences(subscription, skipped), None)
         if on is None or not today.replace(day=1) <= on <= until:
@@ -70,9 +70,11 @@ def predictions(session: Session, today: date, until: date) -> list[Prediction]:
                 on,
                 -subscription.amount_cents,
                 is_late=on < today,
-                account_id=accounts.get(subscription.id),
+                account_id=latest[subscription.id].account_id
+                if subscription.id in latest
+                else None,
                 subscription_id=subscription.id,
-                category_id=subscription.category_id,
+                category_id=_category(subscription, latest),
             )
         )
     return sorted(result, key=lambda p: (p.on, p.name))
@@ -105,18 +107,25 @@ def _occurrences(subscription: Subscription, skipped: Dismissals) -> Iterator[da
         step += 1
 
 
-def _latest_accounts(session: Session) -> dict[int, int]:
-    newest = (
-        select(func.max(Transaction.id))
+def subscription_categories(session: Session) -> dict[int, int | None]:
+    """The category of each recurring cost: its own, or else that of its newest charge."""
+    latest = _latest_charges(session)
+    return {s.id: _category(s, latest) for s in session.scalars(select(Subscription))}
+
+
+def _category(subscription: Subscription, latest: dict[int, Transaction]) -> int | None:
+    if subscription.category_id is None and subscription.id in latest:
+        return latest[subscription.id].category_id
+    return subscription.category_id
+
+
+def _latest_charges(session: Session) -> dict[int, Transaction]:
+    charges = session.scalars(
+        select(Transaction)
         .where(Transaction.subscription_id.is_not(None))
-        .group_by(Transaction.subscription_id)
+        .order_by(Transaction.booked_on, Transaction.id)
     )
-    rows = session.execute(
-        select(Transaction.subscription_id, Transaction.account_id).where(
-            Transaction.id.in_(newest)
-        )
-    )
-    return {subscription_id: account_id for subscription_id, account_id in rows}
+    return {charge.subscription_id: charge for charge in charges}  # the last one wins
 
 
 # --- Removing predictions ---

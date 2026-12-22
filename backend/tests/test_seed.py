@@ -15,7 +15,7 @@ from backend.models import (
     TransactionAttachment,
     TransferLink,
 )
-from backend.seed import seed_structure
+from backend.seed import STRUCTURE, seed_structure
 from backend.seed_demo import seed_demo
 from backend.services.matcher import run_matcher
 from backend.services.subscription_detector import run_detector
@@ -78,3 +78,16 @@ def test_demo_data_exercises_matching_detection_and_receipts(session):
     receipt = session.scalar(select(TransactionAttachment).join(AttachmentItem).distinct())
     paid = sum(i.line_total_cents - i.discount_cents for i in receipt.items)
     assert paid == -receipt.transaction.amount_cents
+
+
+def test_an_update_adds_new_categories_in_their_place(session):
+    seed_structure(session)
+    parking = session.scalar(select(Category).where(Category.key == "parking"))
+    group = parking.group
+    session.delete(parking)
+    session.add(Category(group=group, custom_name="Mine", sort_order=0))
+    session.flush()
+    seed_structure(session)
+    session.expire_all()
+    keys = [c.key or c.custom_name for c in group.categories]
+    assert keys == [*STRUCTURE["transport"][1], "Mine"]

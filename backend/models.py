@@ -173,7 +173,8 @@ class CategoryGroup(Base):
     sort_order: Mapped[int] = mapped_column(default=0)
 
     categories: Mapped[list["Category"]] = relationship(
-        back_populates="group", order_by="Category.sort_order"
+        back_populates="group",
+        order_by="(Category.key.is_(None), Category.sort_order, Category.id)",
     )
 
 

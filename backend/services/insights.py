@@ -34,6 +34,7 @@ from backend.services.forecast import (
     active_subscriptions,
     dismissed,
     predictions,
+    subscription_categories,
     subscription_source,
 )
 from backend.services.subscription_detector import RULES, normalize_counterparty
@@ -243,7 +244,8 @@ def safe_to_spend(session: Session, today: date) -> dict[str, Any]:
             expected[p.category_id] -= p.amount_cents
     # What the user has removed does not need to be reserved from the budget either.
     removed: dict[int | None, int] = defaultdict(int)
-    category_of = {subscription_source(s): s.category_id for s in active_subscriptions(session)}
+    categories = subscription_categories(session)
+    category_of = {subscription_source(s): categories[s.id] for s in active_subscriptions(session)}
     for row in dismissed(session, start, end):
         if row.source in category_of:
             removed[category_of[row.source]] -= row.amount_cents
@@ -417,8 +419,9 @@ def propose_budget(session: Session, today: date, max_months: int = 6) -> dict[s
         if t.subscription_id not in spread:
             totals[t.category_id] += t.amount_cents
     reserve: dict[int | None, int] = defaultdict(int)
+    categories = subscription_categories(session)
     for subscription in spread.values():
-        reserve[subscription.category_id] += _monthly(subscription)
+        reserve[categories[subscription.id]] += _monthly(subscription)
 
     proposal = []
     for category in session.scalars(

@@ -32,7 +32,7 @@ MONTHS_BACK = 6
 
 BUDGET = {
     "salary": 265000,
-    "housing": 95000,
+    "rent": 95000,
     "energy": 14000,
     "health_insurance": 14500,
     "streaming": 2500,
@@ -114,7 +114,7 @@ def seed_demo(session: Session, today: date | None = None) -> None:
             return first.replace(day=day)
 
         salaries.append(add(checking, on(24), 265000, "Fictief Werkgever BV", "salary"))
-        add(checking, on(1), -95000, "Woonstichting Voorbeeld", "housing")
+        add(checking, on(1), -95000, "Woonstichting Voorbeeld", "rent")
         add(checking, on(3), -13500, "Demo Energie NV", "energy")
         add(checking, on(4), -14250, "Zorgverzekeraar Verzonnen", "health_insurance")
         price = 1099 if index < MONTHS_BACK - 1 else 1299  # recent price increase

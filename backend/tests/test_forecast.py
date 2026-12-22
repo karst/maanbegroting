@@ -6,7 +6,12 @@ from sqlalchemy import select
 from backend.enums import AccountType, Cadence, SubscriptionReview, SubscriptionTag
 from backend.models import Category
 from backend.services.forecast import dismiss, dismissed, predictions, restore
-from backend.services.insights import month_calendar, safe_to_spend, subscription_radar
+from backend.services.insights import (
+    month_calendar,
+    propose_budget,
+    safe_to_spend,
+    subscription_radar,
+)
 from backend.tests.factories import account, tx
 from backend.tests.test_income import WEEKLY, pay
 from backend.tests.test_insights import sub
@@ -120,3 +125,24 @@ def test_removed_charge_is_not_reported_as_missing(seeded, acc):
     assert len(subscription_radar(seeded, TODAY)["overdue"]) == 1
     dismiss(seeded, find(seeded, "Late"))
     assert subscription_radar(seeded, TODAY)["overdue"] == []
+
+
+def test_recurring_cost_follows_the_category_of_its_charges(seeded, acc):
+    mortgage = seeded.scalar(select(Category).where(Category.key == "mortgage"))
+    mortgage.monthly_budget_cents = 41000
+    loan = sub(seeded, "Lender", 41000, "2026-12-25")
+    tx(seeded, acc, "2026-11-25", -41000, "Lender", subscription_id=loan.id, category=mortgage)
+    assert find(seeded, "Lender").category_id == mortgage.id
+    # Reserved once: the budget and the expected charge are the same money.
+    assert safe_to_spend(seeded, TODAY)["upcoming_cents"] == 41000
+    dismiss(seeded, find(seeded, "Lender"))
+    assert safe_to_spend(seeded, TODAY)["upcoming_cents"] == 0
+
+
+def test_yearly_cost_is_proposed_in_the_category_of_its_charges(seeded, acc):
+    insurance = seeded.scalar(select(Category).where(Category.key == "other_insurance"))
+    yearly = sub(seeded, "Insurer", 24000, "2027-10-05", cadence=Cadence.YEARLY)
+    tx(seeded, acc, "2026-10-01", -100, "Start")
+    tx(seeded, acc, "2026-10-05", -24000, "Insurer", subscription_id=yearly.id, category=insurance)
+    (line,) = propose_budget(seeded, TODAY)["categories"]
+    assert (line["key"], line["proposed_cents"]) == ("other_insurance", 2000)

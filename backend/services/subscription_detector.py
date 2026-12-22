@@ -105,8 +105,7 @@ def detect(transactions: Iterable[Transaction]) -> list[Detected]:
         if often_visited:
             clusters = _cluster_by_amount(charges, margin=0)
         while clusters:
-            cluster = clusters.pop(0)
-            cadence = _cadence(cluster)
+            cluster, cadence = _regular_part(clusters.pop(0))
             if not cadence:
                 continue
             detected = Detected(party, cadence, cluster)
@@ -226,6 +225,19 @@ def _cadence(charges: list[Transaction]) -> Cadence | None:
         ):
             return cadence
     return None
+
+
+def _regular_part(
+    charges: list[Transaction],
+) -> tuple[list[Transaction], Cadence | None]:
+    """The charges from where they became regular. One odd charge long ago should not hide
+    a mortgage; but after ignoring some, one more regular charge is needed as proof."""
+    for start in range(len(charges)):
+        part = charges[start:]
+        cadence = _cadence(part)
+        if cadence and (start == 0 or len(part) > RULES[cadence].min_charges):
+            return part, cadence
+    return charges, None
 
 
 def _price_change(

@@ -1,6 +1,9 @@
+import { Plus } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCategories, useCategoryName } from "../lib/hooks";
-import { SelectField } from "./ui";
+import { CategorySheet } from "./CategorySheet";
+import { Button, SelectField } from "./ui";
 
 export function CategorySelect({
   value,
@@ -12,7 +15,9 @@ export function CategorySelect({
   const { t } = useTranslation();
   const groups = useCategories();
   const nameOf = useCategoryName();
+  const [creating, setCreating] = useState(false);
   return (
+    <div>
     <SelectField
       label={t("transaction.category")}
       value={value ?? ""}
@@ -31,5 +36,10 @@ export function CategorySelect({
         </optgroup>
       ))}
     </SelectField>
+      <Button look="text" small className="mt-1 -ml-2" onClick={() => setCreating(true)}>
+        <Plus size={16} aria-hidden /> {t("transaction.new_category")}
+      </Button>
+      {creating && <CategorySheet onClose={() => setCreating(false)} onCreated={onChange} />}
+    </div>
   );
 }

@@ -70,6 +70,7 @@ export function Subscriptions() {
                   <Empty title={t("subscriptions.none")}>{t("subscriptions.none_hint")}</Empty>
                 )
               )}
+              <Removed list={list.filter((s) => s.review_status === "dismissed")} />
               <SinkingFunds />
             </>
           );
@@ -117,6 +118,42 @@ function Found({ subscription: s }: { subscription: Subscription }) {
         </Button>
       </div>
     </article>
+  );
+}
+
+function Removed({ list }: { list: Subscription[] }) {
+  const { t } = useTranslation();
+  const restore = useSave((id: number) =>
+    api(`/subscriptions/${id}`, "PATCH", { review_status: "accepted" }),
+  );
+  if (!list.length) return null;
+  return (
+    <details>
+      <summary className="flex min-h-11 w-fit items-center font-medium text-ink-2">
+        {t("subscriptions.removed", { count: list.length })}
+      </summary>
+      <p className="mb-3 text-sm text-ink-3">{t("subscriptions.removed_explain")}</p>
+      <ul className="stack">
+        {list.map((s) => (
+          <li key={s.id} className="flex min-h-14 items-center gap-3 py-2 pr-2 pl-5">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{s.name}</span>
+              <span className="block text-sm text-ink-3">{t(`enums.cadence.${s.cadence}`)}</span>
+            </span>
+            <Amount cents={s.amount_cents} className="text-ink-2" />
+            <Button
+              look="text"
+              small
+              aria-label={t("subscriptions.put_back_name", { name: s.name })}
+              disabled={restore.isPending}
+              onClick={() => restore.mutate(s.id)}
+            >
+              {t("subscriptions.put_back")}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
