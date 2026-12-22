@@ -16,6 +16,7 @@ from backend.api.deps import AppSettings, Db, PositiveCents, RowId, found, read_
 from backend.config import Settings
 from backend.enums import DocType, ParseStatus, ReceiptSubCategory
 from backend.models import AttachmentItem, Transaction, TransactionAttachment
+from backend.services.credit_card import looks_like_statement
 from backend.services.doc_parser import (
     IMAGE_SUFFIXES,
     PayslipData,
@@ -131,6 +132,8 @@ def upload(
     try:
         parser = create_parser(settings.enable_llm_doc_parser, settings.ocr_languages)
         parsed = parser.parse(path, DocType(doc_type))
+        if doc_type == "receipt" and looks_like_statement(parsed.raw_text):
+            raise HTTPException(422, "is_card_statement")
         fields = dict(parsed.fields)
         items = fields.pop("items", [])
 

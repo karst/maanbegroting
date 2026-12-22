@@ -13,6 +13,7 @@ const empty = {
   "GET /api/transfers": [],
   "GET /api/categories": [],
   "GET /api/accounts": [],
+  "GET /api/card": { settlements: [], current: null },
   "GET /api/predictions": { items: [], dismissed: [], history: {} },
 };
 

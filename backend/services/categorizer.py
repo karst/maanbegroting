@@ -21,6 +21,9 @@ _WELL_KNOWN = {
     "clothing": "zeeman|c&a|h&m|primark|zalando",
     "eating_out": "thuisbezorgd|uber eats|mcdonalds|mcdonald's|dominos|domino's",
     "internet_phone": "kpn|ziggo|odido|vodafone|simyo",
+    "gaming": "steam games|steampowered|playstation|nintendo|xbox",
+    "parking": "q-park|parkmobile|easypark|yellowbrick",
+    "bank_costs": "kaartbijdrage",
     "streaming": "netflix|spotify|disney plus|videoland|hbo max",
 }
 _WELL_KNOWN_PATTERNS = {

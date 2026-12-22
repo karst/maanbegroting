@@ -3,6 +3,7 @@ import { Check, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { CardStatements } from "../components/CardStatements";
 import { MonthStrip } from "../components/MonthStrip";
 import { TransactionSheet } from "../components/TransactionSheet";
 import { Amount, Button, Empty, Loaded } from "../components/ui";
@@ -23,6 +24,7 @@ export function Dashboard() {
         {(data) => (
           <>
             <MonthHero data={data} />
+            <CardStatements period={data.today.slice(0, 7)} />
             <InboxStack />
             <Radar radar={data.radar} />
           </>

@@ -134,6 +134,8 @@ class PredictionOut(BaseModel):
     subscription_id: int | None
     category_id: int | None
     rhythm: str
+    is_internal: bool
+    awaits_statement: bool
 
 
 class DismissedOut(BaseModel):
@@ -288,14 +290,16 @@ def _last_predicted_day(today: date) -> date:
 
 @router.get("/predictions")
 def get_predictions(db: Db, today: Today, period: Period | None = None) -> Predictions:
-    """Income and charges still expected in a month: this one, or up to a year ahead."""
+    """Income and charges still expected in a month, up to a year ahead. In past months only
+    what is not known yet: charges on a credit card without its statement."""
     start, end = insights.month_range(period or f"{today:%Y-%m}")
-    if end < today or end > _last_predicted_day(today):
+    if end > _last_predicted_day(today):
         return Predictions(items=[], dismissed=[], history={})
-    items = [p for p in forecast.predictions(db, today, end) if p.on >= start]
+    items = [p for p in forecast.predictions(db, today, end, since=start) if p.on >= start]
+    removed = forecast.dismissed(db, start, end) if end >= today else []
     return Predictions(
         items=[PredictionOut.model_validate(p) for p in items],
-        dismissed=[DismissedOut.model_validate(row) for row in forecast.dismissed(db, start, end)],
+        dismissed=[DismissedOut.model_validate(row) for row in removed],
         history={
             source: [transaction_out(t) for t in based_on]
             for source, based_on in {p.source: p.based_on for p in items}.items()
@@ -310,7 +314,7 @@ def dismiss_prediction(body: DismissIn, db: Db, today: Today) -> DismissedOut:
     prediction = next(
         (
             p
-            for p in forecast.predictions(db, today, end)
+            for p in forecast.predictions(db, today, end, since=body.date)
             if (p.source, p.on) == (body.source, body.date)
         ),
         None,

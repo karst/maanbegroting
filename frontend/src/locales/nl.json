@@ -507,7 +507,11 @@
     "unreachable": "Enable Banking is niet bereikbaar. Probeer het later opnieuw.",
     "ASPSP_RATE_LIMIT_EXCEEDED": "Je bank staat vandaag geen verdere updates toe. De app probeert het later vanzelf opnieuw.",
     "ASPSP_ERROR": "Je bank gaf een fout. De app probeert het later vanzelf opnieuw.",
-    "ASPSP_TIMEOUT": "Je bank reageerde niet. De app probeert het later vanzelf opnieuw."
+    "ASPSP_TIMEOUT": "Je bank reageerde niet. De app probeert het later vanzelf opnieuw.",
+    "is_card_statement": "Dit is een creditcardafschrift, geen bon. Voeg het toe bovenaan Transacties, onder Creditcard.",
+    "not_a_card_statement": "Dit is geen creditcardafschrift dat de app kan lezen. Het werkt met de PDF-afschriften van ING.",
+    "statement_incomplete": "Niet elke regel kon worden gelezen: het totaal klopt niet. Er is niets toegevoegd. Gebruik de originele pdf.",
+    "unreadable_file": "Dit bestand kan niet worden geopend. Is het beschadigd of beveiligd met een wachtwoord?"
   },
   "predictions": {
     "title": "Nog verwacht deze maand",
@@ -532,11 +536,41 @@
       "income_monthly": "Dit komt elke maand binnen. De volgende wordt daarom rond de gebruikelijke dag verwacht.",
       "monthly": "Dit wordt elke maand afgeschreven. De volgende wordt daarom rond dezelfde dag verwacht.",
       "quarterly": "Dit wordt elke drie maanden afgeschreven. De volgende wordt daarom rond dezelfde dag verwacht.",
-      "yearly": "Dit wordt elk jaar afgeschreven. De volgende wordt daarom rond dezelfde dag verwacht."
+      "yearly": "Dit wordt elk jaar afgeschreven. De volgende wordt daarom rond dezelfde dag verwacht.",
+      "card_so_far": "Dit is wat je volgens je laatste overzicht met je creditcard hebt uitgegeven, plus abonnementen die er nog op worden verwacht. Die aankopen tellen zelf al mee, dus dit gaat er niet nog eens af.",
+      "card_exact": "Dit is het precieze bedrag op je afschrift. De aankopen tellen zelf al mee, dus dit gaat er niet nog eens af.",
+      "card_estimate": "Je creditcard wordt elke maand afgeschreven. Het bedrag is het middelste van je laatste afschrijvingen. Voeg je huidige overzicht toe voor een betere schatting."
     },
     "amount_income": "Het bedrag is het middelste van deze betalingen. Eén bonus of korte week verandert het dus niet.",
     "amount_charge": "Het bedrag is wat je de laatste keer betaalde.",
     "based_on": "Gebaseerd op deze betalingen",
-    "no_history": "Hiervoor zijn nog geen betalingen gevonden. Daarom gelden het bedrag en de datum die bij Terugkerend staan."
+    "no_history": "Hiervoor zijn nog geen betalingen gevonden. Daarom gelden het bedrag en de datum die bij Terugkerend staan.",
+    "title_past": "Wacht op je creditcardafschrift",
+    "awaits": "Verwacht {{date}}, te zien zodra je afschrift erin staat",
+    "card_counted": "Creditcard, al meegeteld",
+    "pays_for": "Betaalt deze aankopen"
+  },
+  "card": {
+    "title": "Creditcard",
+    "range": "{{from}} t/m {{to}}",
+    "statement": "Creditcardafschrift",
+    "ask": "{{amount}} is afgeschreven op {{date}}. Waar was dat voor?",
+    "ask_period": "Voeg het afschrift van {{range}} toe.",
+    "add": "Afschrift toevoegen",
+    "done": "{{amount}} op {{date}}: afschrift toegevoegd",
+    "so_far": "Tot nu toe uitgegeven",
+    "seen": "Van {{from}} tot en met {{until}}. Afschrijving rond {{date}}.",
+    "running": "{{range}} loopt nog.",
+    "running_hint": "Voeg je overzicht tot nu toe toe om te zien wat je hebt uitgegeven. Afschrijving rond {{date}}.",
+    "add_current": "Huidig overzicht toevoegen",
+    "update": "Overzicht bijwerken",
+    "is_running": "Deze periode loopt nog. Na de afschrijving wordt om het definitieve afschrift gevraagd.",
+    "matches": "Komt precies overeen met de afschrijving van {{date}}.",
+    "no_charge": "De afschrijving van {{date}} staat nog niet in de app. Die wordt vanzelf gekoppeld.",
+    "other_period": "Dit is niet het gevraagde afschrift. Dat van {{range}} is nog nodig.",
+    "explain": "Elke aankoop telt in de maand waarin je hem deed. De afschrijving zelf telt dan niet meer als uitgave. Het bestand wordt niet bewaard.",
+    "confirm_one": "1 aankoop toevoegen",
+    "confirm_other": "{{count}} aankopen toevoegen",
+    "added": "Creditcardaankopen toegevoegd"
   }
 }

@@ -3,6 +3,7 @@ import { Search } from "lucide-react";
 import { useDeferredValue, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
+import { CardStatements } from "../components/CardStatements";
 import { Predictions } from "../components/Predictions";
 import { TransactionRow } from "../components/TransactionRow";
 import { SuggestedTransfer, TransactionSheet } from "../components/TransactionSheet";
@@ -71,7 +72,7 @@ export function Transactions() {
   }, []);
   const isLater = period > currentPeriod();
   const showPredictions =
-    !search && !categoryId && type !== "uncategorized" && period >= currentPeriod();
+    !search && !categoryId && type !== "uncategorized";
 
   return (
     <div className="grid grid-cols-1 gap-5">
@@ -118,6 +119,9 @@ export function Transactions() {
             <SuggestedTransfer key={link.id} link={link} />
           ))}
         </section>
+      )}
+      {!search && !categoryId && !isLater && (type === "all" || type === "credit_card") && (
+        <CardStatements period={period} />
       )}
       {showPredictions && (
         <Predictions key={period} period={period} accountType={type === "all" ? null : type} />

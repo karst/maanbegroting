@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { formatDay } from "../lib/dates";
 import { useAccounts } from "../lib/hooks";
 import type { Prediction, Transaction } from "../lib/types";
+import { whenKey } from "./Predictions";
 import { TransactionRow } from "./TransactionRow";
 import { TransactionSheet } from "./TransactionSheet";
 import { Amount, Sheet } from "./ui";
@@ -25,6 +26,8 @@ export function PredictionSheet({
   const account = accounts.data?.find((a) => a.id === p.account_id);
   const date = formatDay(p.date, i18n.language);
   const isIncome = p.kind === "income";
+  // What a card charge pays for are different purchases, so those keep their names.
+  const isCardPurchases = p.is_internal;
   const rhythm = isIncome && p.rhythm === "monthly" ? "income_monthly" : p.rhythm;
 
   return (
@@ -38,7 +41,7 @@ export function PredictionSheet({
               className="amount-hero text-4xl"
             />
             <p className={`mt-2 ${p.is_late ? "text-warn" : "text-ink-2"}`}>
-              {t(p.is_late ? "predictions.late" : "predictions.expected", { date })}
+              {t(whenKey(p), { date })}
             </p>
             <p className="mt-1 text-ink-2">
               {category}
@@ -51,16 +54,21 @@ export function PredictionSheet({
                 {t(`predictions.why.${rhythm}`)}{" "}
                 {isIncome
                   ? t("predictions.amount_income")
-                  : payments[0]?.amount_cents === p.amount_cents && t("predictions.amount_charge")}
+                  : payments[0]?.amount_cents === p.amount_cents &&
+                    !p.rhythm.startsWith("card_") &&
+                    t("predictions.amount_charge")}
               </p>
               <section>
-                <h3 className="mb-2 text-lg">{t("predictions.based_on")}</h3>
+                <h3 className="mb-2 text-lg">
+                  {t(isCardPurchases ? "predictions.pays_for" : "predictions.based_on")}
+                </h3>
                 <div className="stack">
                   {payments.map((tx) => (
                     <div key={tx.id}>
                       <TransactionRow
                         transaction={tx}
-                        title={formatDay(tx.booked_on, i18n.language)}
+                        title={isCardPurchases ? undefined : formatDay(tx.booked_on, i18n.language)}
+                        note={isCardPurchases ? formatDay(tx.booked_on, i18n.language) : undefined}
                         onOpen={() => setOpen(tx)}
                       />
                     </div>

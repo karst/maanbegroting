@@ -378,6 +378,34 @@ class TransferLinkMember(Base):
     transaction: Mapped[Transaction] = relationship()
 
 
+class CardStatement(Base):
+    """A credit card statement that was read. Only the last overview of a period that is
+    still running is kept; the purchases themselves are transactions."""
+
+    __tablename__ = "card_statements"
+    __table_args__ = (
+        CheckConstraint(
+            "is_final = (charged_on IS NOT NULL AND charged_cents IS NOT NULL)",
+            name="final_has_charge",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), index=True
+    )
+    period_start: Mapped[date]
+    period_end: Mapped[date]
+    is_final: Mapped[bool]
+    charged_on: Mapped[date | None]
+    charged_cents: Mapped[int | None] = mapped_column(Cents)
+    # The charge on the bank account, once it has arrived.
+    settlement_id: Mapped[int | None] = mapped_column(
+        ForeignKey("transactions.id", ondelete="SET NULL"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class TransactionAttachment(Base):
     __tablename__ = "transaction_attachments"
 

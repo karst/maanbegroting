@@ -507,7 +507,11 @@
     "unreachable": "Enable Banking cannot be reached. Try again later.",
     "ASPSP_RATE_LIMIT_EXCEEDED": "Your bank allows no more updates for now. The app tries again later by itself.",
     "ASPSP_ERROR": "Your bank returned an error. The app tries again later by itself.",
-    "ASPSP_TIMEOUT": "Your bank did not respond. The app tries again later by itself."
+    "ASPSP_TIMEOUT": "Your bank did not respond. The app tries again later by itself.",
+    "is_card_statement": "This is a credit card statement, not a receipt. Add it at the top of Transactions, under Credit card.",
+    "not_a_card_statement": "This is not a credit card statement the app can read. It works with the PDF statements of ING.",
+    "statement_incomplete": "Not every line could be read: the total does not add up. Nothing was added. Use the original PDF.",
+    "unreadable_file": "This file cannot be opened. Is it damaged or locked with a password?"
   },
   "predictions": {
     "title": "Still expected this month",
@@ -532,11 +536,41 @@
       "income_monthly": "This comes in every month, so the next one is expected around the usual day.",
       "monthly": "This is charged every month, so the next one is expected around the same day.",
       "quarterly": "This is charged every three months, so the next one is expected around the same day.",
-      "yearly": "This is charged every year, so the next one is expected around the same day."
+      "yearly": "This is charged every year, so the next one is expected around the same day.",
+      "card_so_far": "This is what you spent on your credit card according to your last overview, plus subscriptions still expected on it. Those purchases count by themselves, so this is not taken off again.",
+      "card_exact": "This is the exact amount on your statement. Its purchases count by themselves, so this is not taken off again.",
+      "card_estimate": "Your credit card is charged every month. The amount is the middle one of your last charges. Add your current overview for a better estimate."
     },
     "amount_income": "The amount is the middle one of these payments, so one bonus or short week doesn't change it.",
     "amount_charge": "The amount is what you paid most recently.",
     "based_on": "Based on these payments",
-    "no_history": "No payments have been found for this one yet, so it uses the amount and date saved under Recurring."
+    "no_history": "No payments have been found for this one yet, so it uses the amount and date saved under Recurring.",
+    "title_past": "Waiting for your credit card statement",
+    "awaits": "Expected {{date}}, shown once your statement is in",
+    "card_counted": "Credit card, already counted",
+    "pays_for": "Pays for these purchases"
+  },
+  "card": {
+    "title": "Credit card",
+    "range": "{{from}} to {{to}}",
+    "statement": "Credit card statement",
+    "ask": "{{amount}} was charged on {{date}}. What was it for?",
+    "ask_period": "Add the statement of {{range}}.",
+    "add": "Add statement",
+    "done": "{{amount}} on {{date}}: statement added",
+    "so_far": "Spent so far",
+    "seen": "From {{from}} up to {{until}}. Charged around {{date}}.",
+    "running": "{{range}} is still running.",
+    "running_hint": "Add your overview so far to see what you have spent. Charged around {{date}}.",
+    "add_current": "Add current overview",
+    "update": "Update overview",
+    "is_running": "This period is still running. The final statement is asked for once it has been charged.",
+    "matches": "Matches the charge of {{date}} exactly.",
+    "no_charge": "The charge of {{date}} is not in the app yet. It is linked by itself once it is.",
+    "other_period": "This is not the statement you were asked for. The one of {{range}} is still needed.",
+    "explain": "Each purchase counts in the month you made it. The charge itself then no longer counts as spending. The file is not kept.",
+    "confirm_one": "Add 1 purchase",
+    "confirm_other": "Add {{count}} purchases",
+    "added": "Credit card purchases added"
   }
 }

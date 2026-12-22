@@ -32,7 +32,9 @@ from backend.models import (
 from backend.services.forecast import (
     Dismissals,
     active_subscriptions,
+    charges_by_subscription,
     dismissed,
+    known_until,
     predictions,
     subscription_categories,
     subscription_source,
@@ -240,7 +242,7 @@ def safe_to_spend(session: Session, today: date) -> dict[str, Any]:
 
     expected: dict[int | None, int] = defaultdict(int)
     for p in coming:
-        if p.kind == "charge":
+        if p.kind == "charge" and not p.is_internal:
             expected[p.category_id] -= p.amount_cents
     # What the user has removed does not need to be reserved from the budget either.
     removed: dict[int | None, int] = defaultdict(int)
@@ -334,6 +336,7 @@ def subscription_radar(session: Session, today: date) -> dict[str, list[dict[str
     """Price increases, charges that stopped coming, and what to set aside monthly."""
     active = active_subscriptions(session)
     skipped = Dismissals(session)
+    known, charges = known_until(session, today), charges_by_subscription(session)
     return {
         "price_increases": [
             {
@@ -349,7 +352,7 @@ def subscription_radar(session: Session, today: date) -> dict[str, list[dict[str
             {"subscription_id": s.id, "name": s.name, "expected_on": s.next_expected_on}
             for s in active
             if s.next_expected_on
-            and s.next_expected_on + OVERDUE_GRACE < today
+            and s.next_expected_on + OVERDUE_GRACE < known(charges.get(s.id, []))
             and not skipped.contains(subscription_source(s), s.next_expected_on)
         ],
         "sinking_funds": [

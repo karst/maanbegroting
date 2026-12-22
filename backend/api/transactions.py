@@ -29,6 +29,7 @@ from backend.models import (
     TransferLink,
     TransferLinkMember,
 )
+from backend.services.credit_card import is_settlement
 from backend.services.categorizer import categorize
 from backend.services.insights import month_range
 from backend.services.matcher import confirm_link, link_manually, run_matcher, unlink
@@ -56,6 +57,8 @@ class TransactionOut(BaseModel):
     is_internal_transfer: bool
     transfer_account_id: int | None
     documents: list[DocType]
+    # The monthly charge of a credit card, whose statement the app can read.
+    is_card_charge: bool
 
 
 class TransactionPage(BaseModel):
@@ -134,6 +137,7 @@ def transaction_out(t: Transaction) -> TransactionOut:
         is_internal_transfer=t.is_internal_transfer,
         transfer_account_id=t.transfer_account_id,
         documents=[a.doc_type for a in t.attachments],
+        is_card_charge=is_settlement(t),
     )
 
 

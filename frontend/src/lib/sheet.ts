@@ -76,6 +76,8 @@ function useSwipeToClose(ref: RefObject<HTMLDialogElement | null>, close: () => 
     const onStart = (event: TouchEvent) => {
       const touch = event.touches[0];
       if (closing || !touch) return;
+      // A card on top of this one sits inside it, and handles its own swipes.
+      if ((event.target as Element).closest("dialog") !== dialog) return;
       if (event.touches.length > 1) {
         if (mode === "card") settle();
         mode = "browser"; // zooming

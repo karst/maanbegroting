@@ -56,6 +56,8 @@ export interface Transaction {
   is_internal_transfer: boolean;
   transfer_account_id: number | null;
   documents: ("receipt" | "payslip" | "invoice" | "other")[];
+  /** The monthly charge of a credit card, whose statement the app can read. */
+  is_card_charge: boolean;
 }
 
 export interface TransactionPage {
@@ -251,6 +253,10 @@ export interface Prediction {
   subscription_id: number | null;
   category_id: number | null;
   rhythm: string;
+  /** Pays for purchases that already count themselves. */
+  is_internal: boolean;
+  /** Only a credit card statement can still show whether it happened. */
+  awaits_statement: boolean;
 }
 
 export interface PredictionList {
@@ -258,4 +264,32 @@ export interface PredictionList {
   /** The payments behind each source, newest first. */
   history: Record<string, Transaction[]>;
   dismissed: { id: number; name: string; date: string; amount_cents: number }[];
+}
+
+export interface CardMonth {
+  settlements: {
+    transaction: Transaction;
+    period_start: string;
+    period_end: string;
+    has_statement: boolean;
+  }[];
+  /** The period that has not been charged yet. */
+  current: {
+    period_start: string;
+    period_end: string;
+    charge_on: string;
+    seen_until: string | null;
+    spent_cents: number;
+    purchases: number;
+  } | null;
+}
+
+export interface CardStatement {
+  period_start: string;
+  period_end: string;
+  is_final: boolean;
+  charged_on: string | null;
+  spent_cents: number;
+  purchases: { date: string; name: string; amount_cents: number }[];
+  settlement: Transaction | null;
 }

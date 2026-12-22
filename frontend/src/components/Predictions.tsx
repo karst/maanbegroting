@@ -18,6 +18,13 @@ function wasHidden(): boolean {
   }
 }
 
+export const whenKey = (p: Prediction) =>
+  p.is_late
+    ? "predictions.late"
+    : p.awaits_statement
+      ? "predictions.awaits"
+      : "predictions.expected";
+
 /** Income and charges still expected in this month or a later one. Dashed, because they are not real yet. */
 export function Predictions({
   period,
@@ -43,18 +50,24 @@ export function Predictions({
   if (!list.data) return null;
 
   const typeOf = new Map(accounts.data?.map((a) => [a.id, a.account_type]));
-  const items = list.data.items.filter(
-    (p) => !accountType || (p.account_id !== null && typeOf.get(p.account_id) === accountType),
-  );
+  // The latest day on top, like the transactions below.
+  const items = list.data.items
+    .filter(
+      (p) => !accountType || (p.account_id !== null && typeOf.get(p.account_id) === accountType),
+    )
+    .reverse();
   const removed = accountType ? [] : list.data.dismissed;
   const isLater = period > currentPeriod();
+  const isPast = period < currentPeriod();
   if (!items.length && !removed.length) {
     return isLater ? (
       <Empty title={t("predictions.none")}>{t("predictions.none_hint")}</Empty>
     ) : null;
   }
   const categories = new Map(groups.data?.flatMap((g) => g.categories).map((c) => [c.id, c]));
+  const isCard = (p: Prediction) => p.rhythm.startsWith("card_");
   const categoryOf = (p: Prediction) => {
+    if (isCard(p)) return t(p.is_internal ? "predictions.card_counted" : "card.title");
     const category = p.category_id === null ? undefined : categories.get(p.category_id);
     return nameOf(category?.key ?? null, category?.custom_name ?? null);
   };
@@ -76,7 +89,7 @@ export function Predictions({
         <h2 className="text-xl">
           {isLater
             ? t("predictions.title_later", { month: formatPeriod(period, i18n.language) })
-            : t("predictions.title")}
+            : t(isPast ? "predictions.title_past" : "predictions.title")}
         </h2>
         <Button look="text" small className="-mr-2" onClick={toggle} aria-expanded={!hidden}>
           {hidden ? <Eye size={18} aria-hidden /> : <EyeOff size={18} aria-hidden />}
@@ -103,15 +116,13 @@ export function Predictions({
                       <span className="block truncate font-medium text-ink-2">{p.name}</span>
                       {groups.data && (
                         <span
-                          className={`block truncate text-sm ${p.category_id ? "text-ink-2" : "text-warn"}`}
+                          className={`block truncate text-sm ${p.category_id || isCard(p) ? "text-ink-2" : "text-warn"}`}
                         >
                           {categoryOf(p)}
                         </span>
                       )}
                       <span className={`block text-sm ${p.is_late ? "text-warn" : "text-ink-3"}`}>
-                        {p.is_late
-                          ? t("predictions.late", { date })
-                          : t("predictions.expected", { date })}
+                        {t(whenKey(p), { date })}
                       </span>
                     </span>
                     <Amount

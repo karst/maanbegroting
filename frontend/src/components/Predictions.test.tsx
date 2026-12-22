@@ -19,6 +19,8 @@ const pay = {
   subscription_id: null,
   category_id: 5,
   rhythm: "weekly",
+  is_internal: false,
+  awaits_statement: false,
 };
 const music = {
   ...pay,
@@ -182,4 +184,61 @@ test("a later month without predictions says so", async () => {
   });
   renderWithApp(<Predictions period="2027-01" accountType={null} />);
   await screen.findByText("Nothing predicted for this month");
+});
+
+test("the latest day is on top, as with the transactions", async () => {
+  fakeServer({
+    "GET /api/predictions": { items: [music, pay], dismissed: [], history: {} },
+    "GET /api/accounts": accounts,
+    "GET /api/categories": groups,
+  });
+  renderWithApp(<Predictions period="2026-12" accountType={null} />);
+  await screen.findByText("Employer");
+  const rows = screen.getAllByRole("listitem").map((row) => row.textContent);
+  expect(rows[0]).toContain("23 Dec");
+  expect(rows[1]).toContain("15 Dec");
+});
+
+test("a coming credit card charge shows the purchases it pays for", async () => {
+  const charge = {
+    ...music,
+    source: "card:1",
+    name: "Card charge",
+    date: "2027-01-05",
+    is_late: false,
+    rhythm: "card_so_far",
+    is_internal: true,
+  };
+  fakeServer({
+    "GET /api/predictions": {
+      items: [charge],
+      dismissed: [],
+      history: { "card:1": [{ ...payment, counterparty_name: "Bike shop", amount_cents: -900 }] },
+    },
+    "GET /api/accounts": accounts,
+    "GET /api/categories": groups,
+  });
+  const user = userEvent.setup();
+  renderWithApp(<Predictions period="2027-01" accountType={null} />);
+  await user.click(
+    await screen.findByRole("button", { name: /Card charge\s*Credit card, already counted/ }),
+  );
+  screen.getByText("Pays for these purchases");
+  screen.getByText("Bike shop");
+  screen.getByText(/not taken off again/);
+});
+
+test("a past month shows what still waits for a statement", async () => {
+  fakeServer({
+    "GET /api/predictions": {
+      items: [{ ...music, date: "2026-11-20", is_late: false, awaits_statement: true }],
+      dismissed: [],
+      history: {},
+    },
+    "GET /api/accounts": accounts,
+    "GET /api/categories": groups,
+  });
+  renderWithApp(<Predictions period="2026-11" accountType={null} />);
+  await screen.findByText("Waiting for your credit card statement");
+  screen.getByText("Expected 20 Nov, shown once your statement is in");
 });

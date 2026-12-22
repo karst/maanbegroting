@@ -4,7 +4,7 @@ One list for the overview, the calendar and the transactions page, so that remov
 prediction changes all of them.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Literal
@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from backend.enums import SubscriptionReview, SubscriptionTag
 from backend.models import DismissedPrediction, Subscription, Transaction
+from backend.services.credit_card import seen_until, upcoming_charges
 from backend.services.income import expected_income
 from backend.services.subscription_detector import RULES, add_months
 
@@ -38,6 +39,10 @@ class Prediction:
     category_id: int | None = None
     rhythm: str = ""
     based_on: tuple[Transaction, ...] = ()  # the payments behind it, newest first
+    # Pays for purchases that already count themselves, so it is no extra spending.
+    is_internal: bool = False
+    # Should have happened, but on a credit card that is not known up to that day yet.
+    awaits_statement: bool = False
 
 
 def active_subscriptions(session: Session) -> list[Subscription]:
@@ -48,8 +53,12 @@ def active_subscriptions(session: Session) -> list[Subscription]:
     ]
 
 
-def predictions(session: Session, today: date, until: date) -> list[Prediction]:
-    """What is still to come from the start of this month up to and including `until`."""
+def predictions(
+    session: Session, today: date, until: date, since: date | None = None
+) -> list[Prediction]:
+    """What is still to come from the start of this month up to and including `until`.
+
+    With an earlier `since` also what a credit card statement has yet to confirm."""
     skipped = Dismissals(session)
     result = [
         Prediction(
@@ -66,13 +75,25 @@ def predictions(session: Session, today: date, until: date) -> list[Prediction]:
         )
         for e in expected_income(session, today, until, skipped.contains)
     ]
-    start = today.replace(day=1)
-    charges = _charges(session)
+    result += _subscription_charges(session, today, since or today.replace(day=1), until, skipped)
+    result += _card_charges(session, today, until, skipped)
+    return sorted(result, key=lambda p: (p.on, p.name))
+
+
+def _subscription_charges(
+    session: Session, today: date, since: date, until: date, skipped: "Dismissals"
+) -> list[Prediction]:
+    result = []
+    month = today.replace(day=1)
+    charges, known = charges_by_subscription(session), known_until(session, today)
     for subscription in active_subscriptions(session):
         history = charges.get(subscription.id, [])
+        last_known = known(history)
+        # A bank account is always up to date; only a card can still reveal the past.
+        start = since if last_known < today else max(since, month)
         for index, on in enumerate(_occurrences(subscription, skipped)):
-            stopped = index == 0 and on < min(start, today - STOPPED_AFTER)
-            if stopped or on > until:
+            gone = min(last_known.replace(day=1), last_known - STOPPED_AFTER)
+            if index == 0 and on < gone or on > until:
                 break
             if on < start:
                 continue
@@ -83,15 +104,58 @@ def predictions(session: Session, today: date, until: date) -> list[Prediction]:
                     subscription.name,
                     on,
                     -subscription.amount_cents,
-                    is_late=on < today,
+                    is_late=on < last_known,
                     account_id=history[-1].account_id if history else None,
                     subscription_id=subscription.id,
                     category_id=_category(subscription, charges),
                     rhythm=subscription.cadence.value,
                     based_on=tuple(reversed(history[-HISTORY_SIZE:])),
+                    awaits_statement=last_known <= on < today,
                 )
             )
-    return sorted(result, key=lambda p: (p.on, p.name))
+    return result
+
+
+def known_until(session: Session, today: date) -> Callable[[list[Transaction]], date]:
+    """Until which day the account of these payments is known: today, or for a credit card
+    the end of its last statement."""
+    cards = seen_until(session)
+    return lambda history: (
+        min(today, cards.get(history[-1].account_id, today)) if history else today
+    )
+
+
+def _card_charges(
+    session: Session, today: date, until: date, skipped: "Dismissals"
+) -> list[Prediction]:
+    result = []
+    for charge in upcoming_charges(session, today):
+        amount = charge.amount_cents
+        if charge.basis == "card_so_far":
+            amount -= sum(
+                p.amount_cents
+                for p in _subscription_charges(
+                    session, today, charge.seen_until, charge.period_end, skipped
+                )
+                if p.account_id == charge.card_id and p.on > charge.seen_until
+            )
+        if amount <= 0 or charge.on > until or skipped.contains(charge.source, charge.on):
+            continue
+        result.append(
+            Prediction(
+                "charge",
+                charge.source,
+                charge.name,
+                charge.on,
+                -amount,
+                is_late=charge.on < today,
+                account_id=charge.account_id,
+                rhythm=charge.basis,
+                based_on=charge.based_on,
+                is_internal=charge.basis != "card_estimate",
+            )
+        )
+    return result
 
 
 def subscription_source(subscription: Subscription) -> str:
@@ -123,7 +187,7 @@ def _occurrences(subscription: Subscription, skipped: Dismissals) -> Iterator[da
 
 def subscription_categories(session: Session) -> dict[int, int | None]:
     """The category of each recurring cost: its own, or else that of its newest charge."""
-    charges = _charges(session)
+    charges = charges_by_subscription(session)
     return {s.id: _category(s, charges) for s in session.scalars(select(Subscription))}
 
 
@@ -133,7 +197,7 @@ def _category(subscription: Subscription, charges: dict[int, list[Transaction]])
     return subscription.category_id
 
 
-def _charges(session: Session) -> dict[int, list[Transaction]]:
+def charges_by_subscription(session: Session) -> dict[int, list[Transaction]]:
     """The payments of each recurring cost, oldest first."""
     result: dict[int, list[Transaction]] = {}
     for charge in session.scalars(

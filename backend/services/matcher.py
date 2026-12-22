@@ -30,6 +30,7 @@ OWN_TYPES = BANK_TYPES | {AccountType.SAVINGS}
 _PAYPAL_FUNDING = re.compile(
     r"bankstorting|storting|opwaardering|bank deposit|general card deposit|funding", re.I
 )
+CARD_CHARGE = re.compile(r"\bING\s+credit\s?card\b", re.I)
 _PAYPAL_WITHDRAWAL = re.compile(r"opname|withdraw|overboeking naar bank|transfer to bank", re.I)
 
 
@@ -88,7 +89,10 @@ def unlink(session: Session, link: TransferLink) -> None:
     if link.status == LinkStatus.CONFIRMED:
         for member in link.members:
             if member.role != LinkRole.COVERED:
-                member.transaction.is_internal_transfer = False
+                # Paying off a credit card is never income on that card.
+                member.transaction.is_internal_transfer = (
+                    link.kind == TransferKind.CREDIT_CARD and member.role == LinkRole.INCOMING
+                )
                 member.transaction.transfer_account_id = None
     link.status = LinkStatus.REJECTED
     session.flush()
@@ -228,6 +232,8 @@ class _Matcher:
                 roles[credit] = LinkRole.INCOMING
             expenses = self._statement(debit, card)
             roles.update(dict.fromkeys(expenses, LinkRole.COVERED))
+            if not expenses and CARD_CHARGE.search(_text(debit)):
+                continue  # the app asks for its statement instead
             status = LinkStatus.CONFIRMED if expenses else LinkStatus.SUGGESTED
             self._propose(Proposal(TransferKind.CREDIT_CARD, status, roles, card))
 

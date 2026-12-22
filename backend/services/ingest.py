@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from backend.models import Account, Transaction
 from backend.services.categorizer import categorize
+from backend.services.credit_card import link_statements
 from backend.services.matcher import clean_iban, run_matcher
 from backend.services.subscription_detector import run_detector
 
@@ -48,6 +49,7 @@ def ingest(
 
 
 def process_new(session: Session, new: list[Transaction]) -> None:
+    link_statements(session)
     run_matcher(session)
     categorize(session, new)
     run_detector(session)

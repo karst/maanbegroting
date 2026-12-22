@@ -4,6 +4,7 @@ import { api, query } from "../lib/api";
 import { formatDay } from "../lib/dates";
 import { useAccounts, useApi, useMoney, useSave, useTransactionNames } from "../lib/hooks";
 import { ESSENTIALITY, type Transaction, type TransactionPage, type TransferLink } from "../lib/types";
+import { StatementOfCharge } from "./CardStatements";
 import { CategorySelect } from "./CategorySelect";
 import { DocumentPanel } from "./DocumentPanel";
 import { TransactionRow } from "./TransactionRow";
@@ -93,7 +94,11 @@ export function TransactionSheet({
           {t("transaction.save")}
         </Button>
 
-        {!tx.is_internal_transfer && <DocumentPanel transaction={tx} />}
+        {tx.is_card_charge && <StatementOfCharge transaction={tx} />}
+        {/* A charge has a statement, not a receipt; one added before can still be removed. */}
+        {!tx.is_internal_transfer && (!tx.is_card_charge || tx.documents.length > 0) && (
+          <DocumentPanel transaction={tx} />
+        )}
         <Links transaction={tx} onClose={onClose} />
       </div>
     </Sheet>

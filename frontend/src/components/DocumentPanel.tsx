@@ -183,7 +183,7 @@ function ReceiptForm({ data, transaction, path, onSaved }: FormProps) {
         {lines.map((line, index) => {
           const n = index + 1;
           return (
-            <li key={line.row} className="grid grid-cols-[minmax(0,1fr)_8.5rem] gap-2 p-3">
+            <li key={line.row} className="grid grid-cols-[minmax(0,1fr)_9.5rem] gap-2 p-3">
               <input
                 className="field"
                 aria-label={t("document.item_name", { n })}
@@ -223,7 +223,7 @@ function ReceiptForm({ data, transaction, path, onSaved }: FormProps) {
                 </IconButton>
               </div>
               <label className="flex items-center justify-end gap-2 text-sm text-ink-3">
-                <span aria-hidden>{t("document.discount")}</span>
+                <span className="whitespace-nowrap" aria-hidden>{t("document.discount")}</span>
                 <span className="w-20 [&_input]:min-h-11 [&_input]:px-3">
                   <MoneyField
                     hideLabel

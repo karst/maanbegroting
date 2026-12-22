@@ -79,6 +79,19 @@ test("a sideways swipe is left alone", () => {
   expect(dialog.style.transform).toBe("");
 });
 
+test("swiping a card inside another only moves the one on top", () => {
+  render(
+    <Sheet title="Under" onClose={vi.fn()}>
+      <Sheet title="Top" onClose={vi.fn()}>
+        Content
+      </Sheet>
+    </Sheet>,
+  );
+  swipe(100, 200, { release: false });
+  const [under, top] = screen.getAllByRole("dialog");
+  expect([under?.style.transform, top?.style.transform]).toEqual(["", "translateY(100px)"]);
+});
+
 function Page() {
   const [open, setOpen] = useState<string[]>([]);
   return (
