@@ -28,6 +28,7 @@ from backend.models import (
     TransferLink,
 )
 from backend.services import forecast, insights
+from backend.services.outlook import outlook
 from backend.services.subscription_detector import (
     add_months,
     normalize_counterparty,
@@ -264,13 +265,16 @@ def update_subscription(subscription_id: RowId, body: SubscriptionPatch, db: Db)
 def get_briefing(
     db: Db, today: Today, period: Period, scope: BudgetScope | None = None
 ) -> dict[str, Any]:
-    return insights.briefing(db, period, today, scope)
+    report = insights.briefing(db, period, today, scope)
+    return {**report, "outlook": outlook(db, period, today, scope)}
 
 
 @router.get("/dashboard")
 def get_dashboard(db: Db, today: Today) -> dict[str, Any]:
+    month_end = outlook(db, f"{today:%Y-%m}", today)["month_end"]
     return {
         "today": today,
+        "month_end_cents": month_end["result_cents"] if month_end["months_used"] else None,
         "safe_to_spend": insights.safe_to_spend(db, today),
         "radar": insights.subscription_radar(db, today),
         "month": insights.month_calendar(db, today),

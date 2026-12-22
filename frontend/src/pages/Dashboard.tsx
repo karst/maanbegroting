@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { CardStatements } from "../components/CardStatements";
 import { MonthStrip } from "../components/MonthStrip";
+import { OwnQuestions } from "../components/OwnParties";
 import { TransactionSheet } from "../components/TransactionSheet";
 import { Amount, Button, Empty, Loaded } from "../components/ui";
 import { api } from "../lib/api";
@@ -25,6 +26,7 @@ export function Dashboard() {
           <>
             <MonthHero data={data} />
             <CardStatements period={data.today.slice(0, 7)} />
+            <OwnQuestions />
             <InboxStack />
             <Radar radar={data.radar} />
           </>
@@ -80,6 +82,13 @@ function MonthHero({ data }: { data: Data }) {
           ? t("safe.short_explain", { count: safe.days_left })
           : t("safe.per_day", { amount: money(safe.per_day_cents), count: safe.days_left })}
       </p>
+      {data.month_end_cents !== null && (
+        <Link to="/budget" className="mt-3 inline-block text-ink-2 underline underline-offset-4">
+          {t(data.month_end_cents < 0 ? "safe.end_short" : "safe.end_left", {
+            amount: money(Math.abs(data.month_end_cents)),
+          })}
+        </Link>
+      )}
       <div className="mt-6">
         <MonthStrip
           key={data.today}

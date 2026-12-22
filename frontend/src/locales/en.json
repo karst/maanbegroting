@@ -216,7 +216,9 @@
     "left": "Left over",
     "received": "Received this month",
     "expected": "{{name}}, expected {{date}}",
-    "rest_of_budget": "Rest of your budgeted income"
+    "rest_of_budget": "Rest of your budgeted income",
+    "end_left": "With your usual spending you end this month with {{amount}} left",
+    "end_short": "With your usual spending you end this month {{amount}} short"
   },
   "month": {
     "label": "Spending per day this month",
@@ -365,7 +367,27 @@
     "trend": "Last six months",
     "as_table": "View as table",
     "month": "Month",
-    "saved_of": "{{actual}} saved of {{budget}}"
+    "saved_of": "{{actual}} saved of {{budget}}",
+    "end_surplus": "Expected to be left this month",
+    "end_deficit": "Expected to be short this month",
+    "income_so_far": "Received so far",
+    "income_expected": "Income still expected",
+    "spending_so_far": "Spent so far",
+    "charges_expected": "Fixed costs still expected",
+    "usual_spending": "Usual spending until the month ends",
+    "usual_explain_one": "Usual spending is based on your last full month.",
+    "usual_explain_other": "Usual spending is based on your last {{count}} full months. One expensive month does not change it.",
+    "usual_unknown": "There is no full month yet to base your usual spending on, so it is not included.",
+    "still_expected": "{{amount}} still expected",
+    "together": "{{first}} to {{last}} together",
+    "average_left": "On average {{amount}} left a month.",
+    "average_short": "On average {{amount}} short a month.",
+    "different": "What was different this month",
+    "usually": "Usually {{amount}}",
+    "usually_not": "Usually nothing",
+    "incomplete": "Your bank history starts on {{date}}, so this month is not complete.",
+    "missing_statement_one": "A credit card statement is missing for this month. Until you add it, the card's charge counts in the month it was paid.",
+    "missing_statement_other": "{{count}} credit card statements are missing for this month. Until you add them, the card's charges count in the month they were paid."
   },
   "proposal": {
     "title": "Proposed budget",
@@ -598,5 +620,24 @@
     "by_hand": "Set by you",
     "from_statements": "From your statements",
     "assumed": "Usual day, until you add a statement"
+  },
+  "own": {
+    "question": "Are these your own accounts?",
+    "question_hint": "Money moved between your own accounts is not income or spending.",
+    "both_ways": "{{came}} came in, {{went}} went out",
+    "yes": "Yes, my own account",
+    "no": "No, someone else",
+    "yes_name": "{{name}} is my own account",
+    "no_name": "{{name}} is someone else",
+    "mine": "My own money",
+    "answered": "Saved. All transactions with this party are updated.",
+    "who_paid": "Who paid you?",
+    "who_paid_hint": "Is something here your own money, such as savings you moved back? Then mark it, and it no longer counts as income.",
+    "title": "Own accounts outside the app",
+    "explain": "Money to and from these does not count as income or spending.",
+    "undo": "Undo",
+    "undo_name": "{{name}} is not my own account",
+    "undone": "This money counts again",
+    "not_in_app": "Is the other side your own account, but not in this app? Then this and all other transactions with it no longer count."
   }
 }

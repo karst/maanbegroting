@@ -10,7 +10,7 @@ counting something twice is visible to the user, silently hiding spending is not
 
 import re
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 
@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.enums import AccountType, LinkRole, LinkStatus, Origin, TransferKind
-from backend.models import Account, Transaction, TransferLink, TransferLinkMember
+from backend.models import Account, OwnParty, Transaction, TransferLink, TransferLinkMember
 
 MATCH_WINDOW = timedelta(days=4)
 STATEMENT_MAX_SPAN = timedelta(days=35)
@@ -68,16 +68,19 @@ def run_matcher(session: Session) -> list[TransferLink]:
         select(Transaction).order_by(Transaction.booked_on, Transaction.id)
     ).all()
     free = [t for t in transactions if t.id not in taken]
-    links = [_store(session, p, Origin.DETECTED) for p in find_proposals(free, accounts)]
+    own = set(session.scalars(select(OwnParty.key).where(OwnParty.is_own.is_(True))))
+    links = [_store(session, p, Origin.DETECTED) for p in find_proposals(free, accounts, own)]
     session.flush()
     return links
 
 
 def find_proposals(
-    transactions: Iterable[Transaction], accounts: Iterable[Account]
+    transactions: Iterable[Transaction],
+    accounts: Iterable[Account],
+    own_parties: Collection[str] = (),
 ) -> list[Proposal]:
     """Pure matching logic; nothing is stored."""
-    matcher = _Matcher(list(transactions), list(accounts))
+    matcher = _Matcher(list(transactions), list(accounts), own_parties)
     matcher.match_credit_cards()
     matcher.match_paypal()
     matcher.match_own_accounts()
@@ -178,6 +181,14 @@ def clean_iban(iban: str | None) -> str:
     return re.sub(r"\s", "", iban or "").upper()
 
 
+def party_key(transaction: Transaction) -> str:
+    """Who is on the other side: an account when it is known, or else a name."""
+    if iban := clean_iban(transaction.counterparty_iban):
+        return f"iban:{iban}"
+    name = " ".join((transaction.counterparty_name or transaction.description).casefold().split())
+    return f"name:{name[:255]}" if name else ""
+
+
 def account_number(text: str | None) -> str:
     """An IBAN or account number without its spaces, dashes and dots."""
     return re.sub(r"[\s.\-]", "", text or "").upper()
@@ -197,7 +208,13 @@ def _text(transaction: Transaction) -> str:
 
 
 class _Matcher:
-    def __init__(self, transactions: list[Transaction], accounts: list[Account]):
+    def __init__(
+        self,
+        transactions: list[Transaction],
+        accounts: list[Account],
+        own_parties: Collection[str],
+    ):
+        self._own_parties = own_parties
         self.proposals: list[Proposal] = []
         self._used: set[int] = set()
         self._transactions = transactions
@@ -307,6 +324,14 @@ class _Matcher:
                         {transaction: role},
                         account,
                     )
+                )
+
+        # Own accounts that are not in the app, because the user said so.
+        for transaction in self._free(OWN_TYPES):
+            if party_key(transaction) in self._own_parties:
+                role = LinkRole.OUTGOING if transaction.amount_cents < 0 else LinkRole.INCOMING
+                self._propose(
+                    Proposal(TransferKind.OWN_ACCOUNTS, LinkStatus.CONFIRMED, {transaction: role})
                 )
 
         link_pairs(LinkStatus.SUGGESTED, plausible)

@@ -366,6 +366,19 @@ class TransferLink(Base):
     )
 
 
+class OwnParty(Base):
+    """Whether a party is an own account outside the app, as answered by the user."""
+
+    __tablename__ = "own_parties"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(300), unique=True)
+    name: Mapped[str] = mapped_column(String(255))
+    iban: Mapped[str | None] = mapped_column(String(34))
+    is_own: Mapped[bool]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class TransferLinkMember(Base):
     __tablename__ = "transfer_link_members"
 

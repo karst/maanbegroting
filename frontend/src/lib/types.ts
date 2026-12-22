@@ -134,6 +134,33 @@ export interface Briefing {
     difference_cents: number;
     budgeted_income_cents: number;
   } | null;
+  outlook: Outlook;
+}
+
+export interface Outlook {
+  /** Only for the current month. */
+  month_end: {
+    expected_income_cents: number;
+    expected_charges_cents: number;
+    usual_spending_cents: number;
+    months_used: number;
+    result_cents: number;
+  } | null;
+  /** Signed: money still coming in is positive. */
+  expected_by_category: Record<string, number>;
+  /** The full months before this one, added up. */
+  together: {
+    months: number;
+    first: string;
+    last: string;
+    result_cents: number;
+    average_cents: number;
+  } | null;
+  different: { name: string; amount_cents: number; usual_cents: number }[];
+  income_from: { name: string; amount_cents: number; transaction_id: number }[];
+  /** Set when the bank history starts after the beginning of this month. */
+  bank_from: string | null;
+  missing_statements: number;
 }
 
 export interface TrendMonth {
@@ -151,6 +178,8 @@ export interface CalendarDay {
 
 export interface Dashboard {
   today: string;
+  /** What is expected to be left when the month ends, or null without past months. */
+  month_end_cents: number | null;
   safe_to_spend: {
     income_cents: number;
     received_cents: number;
@@ -304,4 +333,10 @@ export interface CardStatement {
   only_in_file: CardStatement["purchases"];
   only_in_app: CardStatement["purchases"];
   settlement: Transaction | null;
+}
+
+/** Own accounts that are not in the app. */
+export interface OwnPartyList {
+  own: { id: number; name: string; iban: string | null }[];
+  suggested: { name: string; in_cents: number; out_cents: number; transaction_id: number }[];
 }

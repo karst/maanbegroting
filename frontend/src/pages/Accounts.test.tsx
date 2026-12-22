@@ -31,6 +31,7 @@ test("a credit card shows its days, and they can be changed or made automatic ag
   const server = fakeServer({
     "GET /api/accounts": [card],
     "GET /api/bank": { is_configured: false, redirect_url: "https://b.test", connections: [] },
+    "GET /api/own-parties": { own: [], suggested: [] },
     "PATCH /api/accounts/4": card,
   });
   const user = userEvent.setup();

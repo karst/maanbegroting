@@ -83,6 +83,8 @@ check the file it writes.
 | `backend/seed_demo.py` | Invented example data, off by default |
 | `backend/services/matcher.py` | Links transfers, PayPal and credit card settlements |
 | `backend/services/credit_card.py` | Reads credit card statements and asks for the missing ones |
+| `backend/services/outlook.py` | Predicts how the month ends and compares it with earlier months |
+| `backend/services/own_parties.py` | Own accounts that are not in the app |
 | `backend/services/subscription_detector.py` | Finds monthly, quarterly and yearly charges |
 | `backend/services/doc_parser.py` | Reads receipts and payslips locally |
 | `backend/services/ingest.py` | One way in for all transactions, without doubles |

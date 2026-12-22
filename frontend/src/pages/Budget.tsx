@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CategorySheet } from "../components/CategorySheet";
+import { IncomeFrom, OwnQuestions } from "../components/OwnParties";
 import {
   Amount,
   Button,
@@ -10,17 +11,26 @@ import {
   Chips,
   Loaded,
   MoneyField,
+  Note,
   PeriodPicker,
   Sheet,
 } from "../components/ui";
 import { api, query } from "../lib/api";
-import { currentPeriod, formatPeriod } from "../lib/dates";
-import { useApi, useCategories, useCategoryName, useMoney, usePercent, useSave } from "../lib/hooks";
+import { currentPeriod, formatDay, formatPeriod } from "../lib/dates";
+import {
+  useApi,
+  useCategories,
+  useCategoryName,
+  useMoney,
+  usePercent,
+  useSave,
+} from "../lib/hooks";
 import {
   type Briefing,
   type BriefingGroup,
   type BriefingLine,
   ESSENTIALITY,
+  type Outlook,
   type Proposal,
   type TrendMonth,
 } from "../lib/types";
@@ -51,11 +61,14 @@ export default function Budget() {
       <Loaded query={report}>
         {(data) => (
           <>
+            <OwnQuestions />
             <Summary report={data} />
+            <PastMonths outlook={data.outlook} />
             {data.groups.map((group) => (
               <Group
                 key={group.key}
                 group={group}
+                expected={data.outlook.expected_by_category}
                 saved={group.kind === "saving" ? data.saved_cents : 0}
                 onEdit={(line) => setEditing({ line, group })}
               />
@@ -72,9 +85,7 @@ export default function Budget() {
         </Button>
       </div>
       <Trend period={period} />
-      {editing && (
-        <LineSheet {...editing} period={period} onClose={() => setEditing(null)} />
-      )}
+      {editing && <LineSheet {...editing} period={period} onClose={() => setEditing(null)} />}
       {sheet === "proposal" && <ProposalSheet onClose={() => setSheet(null)} />}
       {sheet === "category" && <CategorySheet onClose={() => setSheet(null)} />}
     </div>
@@ -86,32 +97,83 @@ function Summary({ report }: { report: Briefing }) {
   const money = useMoney();
   const percent = usePercent();
   const { net, payslip } = report;
-  const surplus = net.result_cents >= 0;
+  const end = report.outlook.month_end;
+  const result = end ? end.result_cents : net.result_cents;
+  const surplus = result >= 0;
   return (
     <section className="grid grid-cols-1 gap-6 rounded-[36px] bg-surface-1 p-5 md:grid-cols-2 md:gap-10 md:p-8">
       <div>
-        <h2 className="text-lg text-ink-2">{surplus ? t("budget.surplus") : t("budget.deficit")}</h2>
-        <p className={`amount-hero mt-2 text-[clamp(2.25rem,10vw,3.5rem)] ${surplus ? "text-good" : "text-bad"}`}>
-          {money(Math.abs(net.result_cents))}
+        <h2 className="text-lg text-ink-2">
+          {t(
+            end
+              ? surplus
+                ? "budget.end_surplus"
+                : "budget.end_deficit"
+              : surplus
+                ? "budget.surplus"
+                : "budget.deficit",
+          )}
+        </h2>
+        <p
+          className={`amount-hero mt-2 text-[clamp(2.25rem,10vw,3.5rem)] ${surplus ? "text-good" : "text-bad"}`}
+        >
+          {money(Math.abs(result))}
         </p>
-        {net.result_percent !== null && (
+        {!end && net.result_percent !== null && (
           <p className="mt-2 text-ink-2">
             {t("budget.of_income", { percent: percent(Math.abs(net.result_percent)) })}
           </p>
         )}
         <dl className="mt-5 grid grid-cols-1 gap-1.5">
-          <Line label={t("budget.income")} cents={net.income_cents} />
-          <Line label={t("budget.spending")} cents={net.expense_cents} />
-          {report.saved_cents !== 0 && <Line label={t("budget.saved")} cents={report.saved_cents} />}
+          <Line
+            label={t(end ? "budget.income_so_far" : "budget.income")}
+            cents={net.income_cents}
+          />
+          {end && <Line label={t("budget.income_expected")} cents={end.expected_income_cents} />}
+          <Line
+            label={t(end ? "budget.spending_so_far" : "budget.spending")}
+            cents={end ? -net.expense_cents : net.expense_cents}
+          />
+          {end && (
+            <>
+              <Line label={t("budget.charges_expected")} cents={-end.expected_charges_cents} />
+              {end.months_used > 0 && (
+                <Line label={t("budget.usual_spending")} cents={-end.usual_spending_cents} />
+              )}
+            </>
+          )}
+          {report.saved_cents !== 0 && (
+            <Line label={t("budget.saved")} cents={report.saved_cents} />
+          )}
           {payslip && (
             <>
               <Line label={t("budget.payslip_net")} cents={payslip.net_cents} />
               {payslip.difference_cents !== 0 && (
-                <Line label={t("budget.payslip_difference")} cents={payslip.difference_cents} warn />
+                <Line
+                  label={t("budget.payslip_difference")}
+                  cents={payslip.difference_cents}
+                  warn
+                />
               )}
             </>
           )}
         </dl>
+        {report.outlook.income_from.length > 0 && (
+          <details className="mt-3">
+            <summary className="flex min-h-11 w-fit items-center text-sm font-medium text-primary">
+              {t("own.who_paid")}
+            </summary>
+            <p className="mb-3 text-sm text-ink-2">{t("own.who_paid_hint")}</p>
+            <IncomeFrom parties={report.outlook.income_from} />
+          </details>
+        )}
+        {end && (
+          <p className="mt-3 text-sm text-ink-3">
+            {end.months_used
+              ? t("budget.usual_explain", { count: end.months_used })
+              : t("budget.usual_unknown")}
+          </p>
+        )}
       </div>
       <Essentials report={report} />
     </section>
@@ -160,7 +222,9 @@ function Essentials({ report }: { report: Briefing }) {
           <li key={level} className="flex items-center gap-3">
             <span className={`size-3 rounded-full ${LEVEL_COLOR[level]}`} aria-hidden />
             <span className="flex-1">{t(`enums.essentiality.${level}`)}</span>
-            <span className="amount text-ink-3">{percent(Math.round(report.essentiality[level].percent))}</span>
+            <span className="amount text-ink-3">
+              {percent(Math.round(report.essentiality[level].percent))}
+            </span>
             <Amount cents={report.essentiality[level].cents} className="min-w-24 text-right" />
           </li>
         ))}
@@ -169,13 +233,82 @@ function Essentials({ report }: { report: Briefing }) {
   );
 }
 
+/** One month on its own says little, so this shows the full months together, and what made
+ *  the chosen month different. */
+function PastMonths({ outlook }: { outlook: Outlook }) {
+  const { t, i18n } = useTranslation();
+  const money = useMoney();
+  const { together, different } = outlook;
+  const month = (period: string) => formatPeriod(period, i18n.language, true);
+  return (
+    <>
+      {outlook.bank_from && (
+        <Note tone="warn">
+          {t("budget.incomplete", { date: formatDay(outlook.bank_from, i18n.language) })}
+        </Note>
+      )}
+      {outlook.missing_statements > 0 && (
+        <Note tone="warn">
+          {t("budget.missing_statement", { count: outlook.missing_statements })}
+        </Note>
+      )}
+      {(together && together.months > 1) || different.length ? (
+        <section className="grid grid-cols-1 gap-5 rounded-[28px] bg-surface-1 p-5">
+          {together && together.months > 1 && (
+            <div>
+              <h2 className="flex items-baseline justify-between gap-4 text-lg">
+                {t("budget.together", {
+                  first: month(together.first),
+                  last: month(together.last),
+                })}
+                <Amount
+                  cents={together.result_cents}
+                  sign={together.result_cents > 0}
+                  className={together.result_cents < 0 ? "text-bad" : "text-good"}
+                />
+              </h2>
+              <p className="mt-1 text-ink-2">
+                {t(together.average_cents < 0 ? "budget.average_short" : "budget.average_left", {
+                  amount: money(Math.abs(together.average_cents)),
+                })}
+              </p>
+            </div>
+          )}
+          {different.length > 0 && (
+            <div>
+              <h2 className="mb-2 text-lg">{t("budget.different")}</h2>
+              <ul className="grid grid-cols-1 gap-2.5">
+                {different.map((d) => (
+                  <li key={d.name} className="flex items-baseline justify-between gap-4">
+                    <span className="min-w-0">
+                      <span className="block truncate">{d.name}</span>
+                      <span className="block text-sm text-ink-3">
+                        {d.usual_cents
+                          ? t("budget.usually", { amount: money(d.usual_cents) })
+                          : t("budget.usually_not")}
+                      </span>
+                    </span>
+                    <Amount cents={d.amount_cents} sign={d.amount_cents > 0} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      ) : null}
+    </>
+  );
+}
+
 /** Money moved to a savings account has no category, so savings are compared as a group. */
 function Group({
   group,
+  expected,
   saved,
   onEdit,
 }: {
   group: BriefingGroup;
+  expected: Record<string, number>;
   saved: number;
   onEdit: (line: BriefingLine) => void;
 }) {
@@ -183,7 +316,9 @@ function Group({
   const money = useMoney();
   const nameOf = useCategoryName();
   const [all, setAll] = useState(false);
-  const used = group.categories.filter((c) => c.budget_cents || c.actual_cents || c.average_cents);
+  const used = group.categories.filter(
+    (c) => c.budget_cents || c.actual_cents || c.average_cents || expected[c.category_id],
+  );
   const shown = all ? group.categories : used;
   return (
     <section>
@@ -207,7 +342,9 @@ function Group({
             className="grid w-full gap-2 px-5 py-3.5 text-left hover:bg-surface-2"
           >
             <span className="flex items-baseline justify-between gap-4">
-              <span className="min-w-0 truncate font-medium">{nameOf(line.key, line.custom_name)}</span>
+              <span className="min-w-0 truncate font-medium">
+                {nameOf(line.key, line.custom_name)}
+              </span>
               <span className="amount">
                 {group.kind === "saving" ? (
                   <span className="font-semibold">{money(line.budget_cents)}</span>
@@ -222,7 +359,20 @@ function Group({
                 )}
               </span>
             </span>
-            {group.kind !== "saving" && <BudgetBar line={line} income={group.kind === "income"} />}
+            {group.kind !== "saving" && (
+              <BudgetBar
+                line={line}
+                income={group.kind === "income"}
+                expected={Math.abs(expected[line.category_id] ?? 0)}
+              />
+            )}
+            {!!expected[line.category_id] && (
+              <span className="text-sm text-ink-3">
+                {t("budget.still_expected", {
+                  amount: money(Math.abs(expected[line.category_id] ?? 0)),
+                })}
+              </span>
+            )}
           </button>
         ))}
         {used.length < group.categories.length && (
@@ -241,8 +391,16 @@ function Group({
   );
 }
 
-/** Fill: actual. Upright line: where you would be on an even pace today. */
-function BudgetBar({ line, income }: { line: BriefingLine; income: boolean }) {
+/** Fill: actual, then what is still expected in a lighter shade. Upright line: where you would be on an even pace today. */
+function BudgetBar({
+  line,
+  income,
+  expected,
+}: {
+  line: BriefingLine;
+  income: boolean;
+  expected: number;
+}) {
   const { t } = useTranslation();
   const money = useMoney();
   const { actual_cents: actual, budget_cents: budget, pace_cents: pace } = line;
@@ -252,6 +410,14 @@ function BudgetBar({ line, income }: { line: BriefingLine; income: boolean }) {
   return (
     <span className="block">
       <span className="relative block h-3 rounded-full bg-surface-3" aria-hidden>
+        {expected > 0 && (
+          <span
+            style={{
+              width: `${Math.min(100, Math.max(0, ((actual + expected) / budget) * 100))}%`,
+            }}
+            className={`absolute inset-y-0 left-0 rounded-full opacity-40 ${income ? "bg-income" : "bg-spend"}`}
+          />
+        )}
         <span
           style={{ width: `${Math.min(100, Math.max(0, (actual / budget) * 100))}%` }}
           className={`absolute inset-y-0 left-0 rounded-full ${over ? "bg-bad" : income ? "bg-income" : "bg-spend"}`}
@@ -295,7 +461,9 @@ function LineSheet({
     <Sheet title={nameOf(line.key, line.custom_name)} onClose={onClose}>
       <dl className="mb-6 grid grid-cols-1 gap-1.5">
         <Line
-          label={t(group.kind === "income" ? "budget.received_this_month" : "budget.spent_this_month")}
+          label={t(
+            group.kind === "income" ? "budget.received_this_month" : "budget.spent_this_month",
+          )}
           cents={line.actual_cents}
         />
         <Line label={t("budget.average")} cents={line.average_cents} />
@@ -335,7 +503,11 @@ function LineForm(props: { id: number; budget: number; shared: boolean; onClose:
     <div className="grid grid-cols-1 gap-4">
       <MoneyField label={t("budget.per_month")} cents={cents} onChange={setCents} />
       <Checkbox label={t("budget.is_shared")} checked={shared} onChange={setShared} />
-      <Button disabled={cents === null} busy={save.isPending} onClick={() => save.mutate(undefined)}>
+      <Button
+        disabled={cents === null}
+        busy={save.isPending}
+        onClick={() => save.mutate(undefined)}
+      >
         {t("budget.save_budget")}
       </Button>
     </div>
@@ -387,7 +559,10 @@ function ProposalForm({ proposal, onClose }: { proposal: Proposal; onClose: () =
         {proposal.categories.map((c) => {
           const name = names.get(c.category_id) ?? "";
           return (
-            <div key={c.category_id} className="grid grid-cols-[1fr_8.5rem] items-center gap-3 py-2 pr-2 pl-5">
+            <div
+              key={c.category_id}
+              className="grid grid-cols-[1fr_8.5rem] items-center gap-3 py-2 pr-2 pl-5"
+            >
               <span className="truncate">{name}</span>
               <MoneyField
                 hideLabel
@@ -416,8 +591,18 @@ function Trend({ period }: { period: string }) {
   const trend = useApi<TrendMonth[]>(`/trend${query({ period })}`);
   if (!trend.data?.some((m) => m.income_cents || m.expense_cents)) return null;
   const series = [
-    { key: "income_cents", name: t("budget.income"), color: "var(--color-income)", dot: "bg-income" },
-    { key: "expense_cents", name: t("budget.spending"), color: "var(--color-spend)", dot: "bg-spend" },
+    {
+      key: "income_cents",
+      name: t("budget.income"),
+      color: "var(--color-income)",
+      dot: "bg-income",
+    },
+    {
+      key: "expense_cents",
+      name: t("budget.spending"),
+      color: "var(--color-spend)",
+      dot: "bg-spend",
+    },
   ] as const;
   return (
     <section className="rounded-[36px] bg-surface-1 p-5 md:p-8">
@@ -433,7 +618,12 @@ function Trend({ period }: { period: string }) {
       </div>
       <div className="h-64" aria-hidden>
         <ResponsiveContainer>
-          <BarChart data={trend.data} barGap={2} barCategoryGap="28%" margin={{ left: 0, right: 0, top: 4 }}>
+          <BarChart
+            data={trend.data}
+            barGap={2}
+            barCategoryGap="28%"
+            margin={{ left: 0, right: 0, top: 4 }}
+          >
             <CartesianGrid vertical={false} stroke="var(--color-surface-3)" />
             <XAxis
               dataKey="period"
@@ -483,7 +673,9 @@ function Trend({ period }: { period: string }) {
         </ResponsiveContainer>
       </div>
       <details className="mt-3">
-        <summary className="min-h-10 w-fit text-sm font-medium text-primary">{t("budget.as_table")}</summary>
+        <summary className="min-h-10 w-fit text-sm font-medium text-primary">
+          {t("budget.as_table")}
+        </summary>
         <table className="mt-2 w-full max-w-lg text-sm">
           <thead className="text-ink-2">
             <tr>
@@ -498,7 +690,9 @@ function Trend({ period }: { period: string }) {
           <tbody>
             {trend.data.map((m) => (
               <tr key={m.period}>
-                <td className="py-1 first-letter:uppercase">{formatPeriod(m.period, i18n.language)}</td>
+                <td className="py-1 first-letter:uppercase">
+                  {formatPeriod(m.period, i18n.language)}
+                </td>
                 <td className="text-right">
                   <Amount cents={m.income_cents} />
                 </td>

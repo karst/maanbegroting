@@ -7,6 +7,7 @@ import { ESSENTIALITY, type Transaction, type TransactionPage, type TransferLink
 import { StatementOfCharge } from "./CardStatements";
 import { CategorySelect } from "./CategorySelect";
 import { DocumentPanel } from "./DocumentPanel";
+import { MarkAsOwn } from "./OwnParties";
 import { TransactionRow } from "./TransactionRow";
 import { Amount, Button, Checkbox, Chips, Sheet } from "./ui";
 
@@ -158,9 +159,13 @@ function Links({ transaction: tx, onClose }: { transaction: Transaction; onClose
       {links.data.length === 0 && !choosing && (
         <>
           <p className="mb-3 text-sm text-ink-2">{t("transfer.none")}</p>
-          <Button look="tonal" small onClick={() => setChoosing(true)}>
-            {t("transfer.choose")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button look="tonal" small onClick={() => setChoosing(true)}>
+              {t("transfer.choose")}
+            </Button>
+            <MarkAsOwn transactionId={tx.id} onDone={onClose} />
+          </div>
+          <p className="mt-2 text-sm text-ink-3">{t("own.not_in_app")}</p>
         </>
       )}
       {choosing && counterparts.data && (

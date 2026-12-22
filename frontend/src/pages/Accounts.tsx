@@ -1,6 +1,7 @@
 import { Plus, RefreshCw, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { OwnPartyAccounts } from "../components/OwnParties";
 import {
   Amount,
   Button,
@@ -56,6 +57,7 @@ export function Accounts() {
           <Plus size={18} aria-hidden /> {t("accounts.add")}
         </Button>
       </section>
+      <OwnPartyAccounts />
       <BankSection />
       {open === "new" && <AccountForm account={null} onClose={() => setOpen(null)} />}
       {open && open !== "new" && <AccountSheet account={open} onClose={() => setOpen(null)} />}
