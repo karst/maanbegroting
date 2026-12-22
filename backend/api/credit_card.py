@@ -16,6 +16,7 @@ from backend.services.credit_card import (
     StatementError,
     add_statement,
     card_month,
+    compare,
     find_settlement,
     parse_statement,
 )
@@ -62,6 +63,10 @@ class StatementOut(BaseModel):
     charged_on: date | None
     spent_cents: int
     purchases: list[EntryOut]
+    # With an earlier statement of the same period: "new", "same" or "different".
+    compared: str
+    only_in_file: list[EntryOut]
+    only_in_app: list[EntryOut]
     # The charge on the bank account this statement explains, if it is there.
     settlement: TransactionOut | None
 
@@ -94,6 +99,7 @@ def read_statement(file: UploadFile, db: Db, settings: AppSettings) -> Statement
     """Shows what is in a statement. Nothing is stored."""
     statement = _read(file, settings)
     settlement = find_settlement(db, statement)
+    comparison = compare(db, statement)
     return StatementOut(
         period_start=statement.period_start,
         period_end=statement.period_end,
@@ -105,16 +111,37 @@ def read_statement(file: UploadFile, db: Db, settings: AppSettings) -> Statement
             for e in statement.entries
             if not e.is_repayment
         ],
+        compared=comparison.status,
+        only_in_file=[
+            EntryOut(date=e.booked_on, name=e.name, amount_cents=e.amount_cents)
+            for e in comparison.only_in_file
+        ],
+        only_in_app=[
+            EntryOut(date=t.booked_on, name=t.counterparty_name, amount_cents=t.amount_cents)
+            for t in comparison.only_in_app
+        ],
         settlement=transaction_out(settlement) if settlement else None,
     )
 
 
 @router.post("/statements", status_code=201)
 def save_statement(
-    file: UploadFile, db: Db, settings: AppSettings, today: Today, user: CurrentUser
+    file: UploadFile,
+    db: Db,
+    settings: AppSettings,
+    today: Today,
+    user: CurrentUser,
+    replace: bool = False,
 ) -> AddedOut:
-    """Adds the purchases. The file itself is not kept."""
-    result = add_statement(db, _read(file, settings), today, CARD_NAMES[user.locale])
+    """Adds the purchases. The file itself is not kept. A statement that differs from the one
+    already there only replaces it with `replace`."""
+    statement = _read(file, settings)
+    status = compare(db, statement).status
+    if status == "same":
+        return AddedOut(added=0, removed=0, linked=False)
+    if status == "different" and not replace:
+        raise HTTPException(409, "statement_differs")
+    result = add_statement(db, statement, today, CARD_NAMES[user.locale])
     process_new(db, result.new)
     db.commit()
     return AddedOut(

@@ -511,7 +511,8 @@
     "is_card_statement": "This is a credit card statement, not a receipt. Add it at the top of Transactions, under Credit card.",
     "not_a_card_statement": "This is not a credit card statement the app can read. It works with the PDF statements of ING.",
     "statement_incomplete": "Not every line could be read: the total does not add up. Nothing was added. Use the original PDF.",
-    "unreadable_file": "This file cannot be opened. Is it damaged or locked with a password?"
+    "unreadable_file": "This file cannot be opened. Is it damaged or locked with a password?",
+    "statement_differs": "This period already has another statement. Choose the file again to compare them."
   },
   "predictions": {
     "title": "Still expected this month",
@@ -567,10 +568,24 @@
     "is_running": "This period is still running. The final statement is asked for once it has been charged.",
     "matches": "Matches the charge of {{date}} exactly.",
     "no_charge": "The charge of {{date}} is not in the app yet. It is linked by itself once it is.",
-    "other_period": "This is not the statement you were asked for. The one of {{range}} is still needed.",
+    "other_period": "This is not the month you were asked for",
     "explain": "Each purchase counts in the month you made it. The charge itself then no longer counts as spending. The file is not kept.",
     "confirm_one": "Add 1 purchase",
     "confirm_other": "Add {{count}} purchases",
-    "added": "Credit card purchases added"
+    "several": "You can choose several statements at once.",
+    "files_one": "1 file",
+    "files_other": "{{count}} files",
+    "other_period_hint": "No problem: it is used for its own month. The statement of {{range}} is still needed.",
+    "same": "Already added, nothing changes.",
+    "different": "There is another statement of this period that says something else.",
+    "only_in_file": "Only in this file",
+    "only_in_app": "Only in the app",
+    "replace": "Use this file instead",
+    "purchases_one": "1 purchase",
+    "purchases_other": "{{count}} purchases",
+    "confirm_files_one": "Add 1 statement",
+    "confirm_files_other": "Add {{count}} statements",
+    "added_one": "Credit card statement added",
+    "added_other": "{{count}} credit card statements added"
   }
 }

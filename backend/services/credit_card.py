@@ -162,6 +162,57 @@ def _clean_name(name: str) -> str:
     return name.strip()
 
 
+# --- Comparing with what is there -------------------------------------------
+
+
+@dataclass
+class Comparison:
+    status: str  # "new", "same" or "different"
+    only_in_file: list[Entry] = field(default_factory=list)
+    only_in_app: list[Transaction] = field(default_factory=list)
+
+
+def compare(session: Session, statement: Statement) -> Comparison:
+    """Whether a final statement of this period was added before, and if it said the same."""
+    card = find_card(session, statement.agreement)
+    if card is None:
+        return Comparison("new")
+    finals = select(CardStatement).where(
+        CardStatement.account_id == card.id, CardStatement.is_final.is_(True)
+    )
+    if not statement.is_final:
+        # An overview that a final statement has caught up with has nothing to add.
+        covered = finals.where(
+            CardStatement.period_start <= statement.period_end,
+            CardStatement.period_end >= statement.period_end,
+        )
+        return Comparison("same" if session.scalar(covered) else "new")
+    if session.scalar(finals.where(CardStatement.period_end == statement.period_end)) is None:
+        return Comparison("new")
+
+    left = list(
+        session.scalars(
+            select(Transaction)
+            .where(
+                Transaction.account_id == card.id,
+                Transaction.booked_on.between(statement.period_start, statement.period_end),
+            )
+            .order_by(Transaction.booked_on, Transaction.id)
+        )
+    )
+    only_in_file = []
+    for entry in statement.entries:
+        content = (entry.booked_on, entry.amount_cents, entry.name[:255])
+        same = next(
+            (t for t in left if (t.booked_on, t.amount_cents, t.counterparty_name) == content), None
+        )
+        if same:
+            left.remove(same)
+        else:
+            only_in_file.append(entry)
+    return Comparison("different" if only_in_file or left else "same", only_in_file, left)
+
+
 # --- Storing a statement ----------------------------------------------------
 
 

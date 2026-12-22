@@ -288,3 +288,63 @@ def test_other_files_are_refused(client, tmp_path):
         "broken.pdf": "unreadable_file",
         "sheet.xlsx": "unsupported_file_type",
     }
+
+
+# --- A period that was already added ---
+
+
+def test_a_statement_is_compared_with_the_one_already_there(seeded, bank):
+    from backend.services.credit_card import compare
+
+    final = parse_statement(FINAL)
+    assert compare(seeded, final).status == "new"
+    add(seeded, CURRENT)
+    assert compare(seeded, final).status == "new"  # an overview is there to be replaced
+    add(seeded, FINAL)
+    assert compare(seeded, final).status == "same"
+    assert compare(seeded, parse_statement(CURRENT)).status == "same"  # nothing to learn
+
+    other = parse_statement(FINAL.replace("VOORBEELD FIETSEN", "ANDERE FIETSEN"))
+    result = compare(seeded, other)
+    assert result.status == "different"
+    assert [e.name for e in result.only_in_file] == ["ANDERE FIETSEN UTRECHT"]
+    assert [t.counterparty_name for t in result.only_in_app] == ["VOORBEELD FIETSEN UTRECHT"]
+
+
+def test_a_different_statement_only_replaces_after_a_yes(client, db, tmp_path):
+    make_pdf(tmp_path / "first.pdf", FINAL.replace("€", ""))
+    changed = FINAL.replace("€", "").replace("VOORBEELD FIETSEN", "ANDERE FIETSEN")
+    make_pdf(tmp_path / "second.pdf", changed)
+    assert upload(client, tmp_path / "first.pdf").status_code == 201
+    again = upload(client, tmp_path / "first.pdf")
+    assert again.json() == {"added": 0, "removed": 0, "linked": False}
+
+    shown = upload(client, tmp_path / "second.pdf", "/api/card/statements/read").json()
+    assert shown["compared"] == "different"
+    assert [e["name"] for e in shown["only_in_file"]] == ["ANDERE FIETSEN UTRECHT"]
+    assert [e["name"] for e in shown["only_in_app"]] == ["VOORBEELD FIETSEN UTRECHT"]
+    refused = upload(client, tmp_path / "second.pdf")
+    assert (refused.status_code, refused.json()["detail"]) == (409, "statement_differs")
+    replaced = upload(client, tmp_path / "second.pdf", "/api/card/statements?replace=true")
+    assert replaced.json() == {"added": 1, "removed": 1, "linked": False}
+
+
+def test_an_old_overview_does_not_touch_a_final_statement(client, db, tmp_path):
+    make_pdf(tmp_path / "final.pdf", FINAL.replace("€", ""))
+    make_pdf(tmp_path / "current.pdf", CURRENT)
+    upload(client, tmp_path / "final.pdf")
+    assert upload(client, tmp_path / "current.pdf").json()["added"] == 0
+    assert [row.is_final for row in db.scalars(select(CardStatement))] == [True]
+
+
+def test_statements_can_be_added_in_any_order(seeded, bank):
+    january = (
+        FINAL.replace("-02-2026", "-01-2026")
+        .replace("-03-2026", "-02-2026")
+        .replace("Op 05-02-2026", "Op 05-02-2026")
+    )
+    first, second = pay_card(seeded, bank, "2026-02-05"), pay_card(seeded, bank)
+    add(seeded, FINAL)
+    add(seeded, january)
+    assert first.is_internal_transfer and second.is_internal_transfer
+    assert len(card_rows(seeded)) == 10

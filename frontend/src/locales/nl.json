@@ -511,7 +511,8 @@
     "is_card_statement": "Dit is een creditcardafschrift, geen bon. Voeg het toe bovenaan Transacties, onder Creditcard.",
     "not_a_card_statement": "Dit is geen creditcardafschrift dat de app kan lezen. Het werkt met de PDF-afschriften van ING.",
     "statement_incomplete": "Niet elke regel kon worden gelezen: het totaal klopt niet. Er is niets toegevoegd. Gebruik de originele pdf.",
-    "unreadable_file": "Dit bestand kan niet worden geopend. Is het beschadigd of beveiligd met een wachtwoord?"
+    "unreadable_file": "Dit bestand kan niet worden geopend. Is het beschadigd of beveiligd met een wachtwoord?",
+    "statement_differs": "Deze periode heeft al een ander afschrift. Kies het bestand opnieuw om ze te vergelijken."
   },
   "predictions": {
     "title": "Nog verwacht deze maand",
@@ -567,10 +568,24 @@
     "is_running": "Deze periode loopt nog. Na de afschrijving wordt om het definitieve afschrift gevraagd.",
     "matches": "Komt precies overeen met de afschrijving van {{date}}.",
     "no_charge": "De afschrijving van {{date}} staat nog niet in de app. Die wordt vanzelf gekoppeld.",
-    "other_period": "Dit is niet het gevraagde afschrift. Dat van {{range}} is nog nodig.",
+    "other_period": "Dit is niet de gevraagde maand",
     "explain": "Elke aankoop telt in de maand waarin je hem deed. De afschrijving zelf telt dan niet meer als uitgave. Het bestand wordt niet bewaard.",
     "confirm_one": "1 aankoop toevoegen",
     "confirm_other": "{{count}} aankopen toevoegen",
-    "added": "Creditcardaankopen toegevoegd"
+    "several": "Je kunt meerdere afschriften tegelijk kiezen.",
+    "files_one": "1 bestand",
+    "files_other": "{{count}} bestanden",
+    "other_period_hint": "Geen probleem: het wordt gebruikt voor de maand waar het bij hoort. Het afschrift van {{range}} is nog nodig.",
+    "same": "Al toegevoegd, er verandert niets.",
+    "different": "Er is een ander afschrift van deze periode waar iets anders in staat.",
+    "only_in_file": "Alleen in dit bestand",
+    "only_in_app": "Alleen in de app",
+    "replace": "Gebruik dit bestand in plaats daarvan",
+    "purchases_one": "1 aankoop",
+    "purchases_other": "{{count}} aankopen",
+    "confirm_files_one": "1 afschrift toevoegen",
+    "confirm_files_other": "{{count}} afschriften toevoegen",
+    "added_one": "Creditcardafschrift toegevoegd",
+    "added_other": "{{count}} creditcardafschriften toegevoegd"
   }
 }

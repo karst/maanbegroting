@@ -291,5 +291,9 @@ export interface CardStatement {
   charged_on: string | null;
   spent_cents: number;
   purchases: { date: string; name: string; amount_cents: number }[];
+  /** With an earlier statement of the same period. */
+  compared: "new" | "same" | "different";
+  only_in_file: CardStatement["purchases"];
+  only_in_app: CardStatement["purchases"];
   settlement: Transaction | null;
 }

@@ -33,6 +33,9 @@ const statement = {
     { date: "2026-02-20", name: "Bike shop", amount_cents: -107500 },
     { date: "2026-02-07", name: "Demoshop", amount_cents: 500 },
   ],
+  compared: "new",
+  only_in_file: [],
+  only_in_app: [],
   settlement: charge,
 };
 const pdf = new File(["x"], "statement.pdf", { type: "application/pdf" });
@@ -46,11 +49,11 @@ test("asks for the statement, shows it, and adds it only after a yes", async () 
   const user = userEvent.setup();
   renderWithApp(<CardStatements period="2026-03" />);
   await screen.findByText("€1,070.00 was charged on 5 Mar. What was it for?");
-  screen.getByText("Add the statement of 4 Feb to 3 Mar.");
+  screen.getByText(/Add the statement of 4 Feb to 3 Mar\./);
   await user.upload(screen.getByLabelText("Add statement", { selector: "input" }), pdf);
   await screen.findByText("Matches the charge of 5 Mar exactly.");
   screen.getByText("Bike shop");
-  expect(screen.queryByText(/not the statement you were asked for/)).toBeNull();
+  expect(screen.queryByText(/not the month you were asked for/)).toBeNull();
   expect(server.sent("POST /api/card/statements")).toHaveLength(0);
   await user.click(screen.getByRole("button", { name: "Add 2 purchases" }));
   await waitFor(() => expect(server.sent("POST /api/card/statements")).toHaveLength(1));
@@ -71,8 +74,9 @@ test("says so when it is the statement of another month", async () => {
   const user = userEvent.setup();
   renderWithApp(<CardStatements period="2026-03" />);
   await user.upload(await screen.findByLabelText("Add statement", { selector: "input" }), pdf);
-  await screen.findByText(/The one of 4 Feb to 3 Mar is still needed/);
+  await screen.findByText(/The statement of 4 Feb to 3 Mar is still needed/);
   screen.getByText(/The charge of 5 Feb is not in the app yet/);
+  screen.getByRole("button", { name: "Add 2 purchases" }); // still usable
 });
 
 test("a file that is no statement is explained", async () => {
@@ -106,4 +110,60 @@ test("shows nothing without a credit card", async () => {
   const { container } = renderWithApp(<CardStatements period="2026-03" />);
   await waitFor(() => expect(server.sent("GET /api/card")).toHaveLength(1));
   expect(container.querySelector("section")).toBeNull();
+});
+
+test("several statements are added at once, each for its own month", async () => {
+  const january = {
+    ...statement,
+    period_start: "2026-01-04",
+    period_end: "2026-02-03",
+    charged_on: "2026-02-05",
+    settlement: null,
+  };
+  const answers = [statement, new Status(422, "not_a_card_statement"), january, january];
+  const server = fakeServer({
+    "GET /api/card": { settlements: [asked], current: null },
+    "POST /api/card/statements/read": () => answers.shift(),
+    "POST /api/card/statements": { added: 3, removed: 0, linked: true },
+  });
+  const user = userEvent.setup();
+  renderWithApp(<CardStatements period="2026-03" />);
+  const names = ["march.pdf", "letter.pdf", "february.pdf", "copy.pdf"];
+  await user.upload(
+    await screen.findByLabelText("Add statement", { selector: "input" }),
+    names.map((name) => new File([name], name)),
+  );
+  await screen.findByRole("heading", { name: "4 files" });
+  expect(screen.queryByText(/not the month you were asked for/)).toBeNull();
+  screen.getByText("letter.pdf");
+  screen.getByText("Already added, nothing changes.");
+  await user.click(screen.getByRole("button", { name: "Add 2 statements" }));
+  await waitFor(() => expect(server.sent("POST /api/card/statements")).toHaveLength(2));
+  const sent = server.sent("POST /api/card/statements") as FormData[];
+  expect(sent.map((form) => (form.get("file") as File).name)).toEqual([
+    "february.pdf",
+    "march.pdf",
+  ]);
+});
+
+test("a different statement of the same period only replaces when chosen", async () => {
+  const server = fakeServer({
+    "GET /api/card": { settlements: [asked], current: null },
+    "POST /api/card/statements/read": {
+      ...statement,
+      compared: "different",
+      only_in_file: [{ date: "2026-02-20", name: "Other bike shop", amount_cents: -107500 }],
+      only_in_app: [{ date: "2026-02-20", name: "Bike shop", amount_cents: -107500 }],
+    },
+    "POST /api/card/statements": { added: 1, removed: 1, linked: true },
+  });
+  const user = userEvent.setup();
+  renderWithApp(<CardStatements period="2026-03" />);
+  await user.upload(await screen.findByLabelText("Add statement", { selector: "input" }), pdf);
+  await screen.findByText("Other bike shop");
+  expect(screen.queryByRole("button", { name: /^Add 2/ })).toBeNull();
+  await user.click(screen.getByLabelText("Use this file instead"));
+  await user.click(screen.getByRole("button", { name: "Add 2 purchases" }));
+  await waitFor(() => expect(server.sent("POST /api/card/statements")).toHaveLength(1));
+  expect(server.calls.some((c) => c.url.endsWith("?replace=true"))).toBe(true);
 });
