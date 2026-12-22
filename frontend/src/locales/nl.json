@@ -146,7 +146,11 @@
     "delete": "Verwijderen",
     "sure_delete": "Ja, verwijderen",
     "name": "Naam",
-    "choose": "Kies…"
+    "choose": "Kies…",
+    "choose_month": "Kies een maand",
+    "previous_year": "Vorig jaar",
+    "next_year": "Volgend jaar",
+    "this_month": "Terug naar deze maand"
   },
   "nav": {
     "label": "Hoofdmenu",

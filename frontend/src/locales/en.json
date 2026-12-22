@@ -146,7 +146,11 @@
     "delete": "Delete",
     "sure_delete": "Yes, delete",
     "name": "Name",
-    "choose": "Choose…"
+    "choose": "Choose…",
+    "choose_month": "Choose a month",
+    "previous_year": "Previous year",
+    "next_year": "Next year",
+    "this_month": "Back to this month"
   },
   "nav": {
     "label": "Main menu",

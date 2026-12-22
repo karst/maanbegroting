@@ -283,16 +283,25 @@ export function PeriodPicker({
   onChange: (period: string) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const [choosing, setChoosing] = useState(false);
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex w-full items-center justify-center gap-1 md:w-auto md:justify-start">
       <IconButton
         label={t("common.previous_month")}
         onClick={() => onChange(shiftPeriod(period, -1))}
       >
         <ChevronLeft />
       </IconButton>
-      <h1 className="min-w-44 text-center text-2xl first-letter:uppercase md:text-3xl">
-        {formatPeriod(period, i18n.language)}
+      <h1 className="text-2xl md:text-3xl">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          title={t("common.choose_month")}
+          onClick={() => setChoosing(true)}
+          className="min-h-12 min-w-52 rounded-[16px] px-3 text-center first-letter:uppercase hover:bg-surface-1 md:min-w-64"
+        >
+          {formatPeriod(period, i18n.language)}
+        </button>
       </h1>
       <IconButton
         label={t("common.next_month")}
@@ -301,7 +310,79 @@ export function PeriodPicker({
       >
         <ChevronRight />
       </IconButton>
+      {choosing && (
+        <MonthSheet
+          period={period}
+          last={last}
+          onChoose={(next) => {
+            setChoosing(false);
+            if (next !== period) onChange(next);
+          }}
+          onClose={() => setChoosing(false)}
+        />
+      )}
     </div>
+  );
+}
+
+function MonthSheet({
+  period,
+  last,
+  onChoose,
+  onClose,
+}: {
+  period: string;
+  last: string;
+  onChoose: (period: string) => void;
+  onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const [year, setYear] = useState(Number(period.slice(0, 4)));
+  const now = currentPeriod();
+  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
+  return (
+    <Sheet title={t("common.choose_month")} onClose={onClose}>
+      <div className="mb-4 flex items-center justify-between">
+        <IconButton label={t("common.previous_year")} onClick={() => setYear(year - 1)}>
+          <ChevronLeft />
+        </IconButton>
+        <p className="amount text-xl font-semibold" aria-live="polite">
+          {year}
+        </p>
+        <IconButton
+          label={t("common.next_year")}
+          disabled={`${year + 1}-01` > last}
+          onClick={() => setYear(year + 1)}
+        >
+          <ChevronRight />
+        </IconButton>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {months.map((month) => (
+          <button
+            key={month}
+            type="button"
+            aria-label={formatPeriod(month, i18n.language)}
+            aria-pressed={month === period}
+            aria-current={month === now ? "date" : undefined}
+            disabled={month > last}
+            onClick={() => onChoose(month)}
+            className={`min-h-14 rounded-[18px] font-medium first-letter:uppercase disabled:opacity-35 ${
+              month === period
+                ? "bg-primary text-on-primary"
+                : `bg-surface-3 enabled:hover:bg-line ${month === now ? "ring-2 ring-primary ring-inset" : ""}`
+            }`}
+          >
+            {formatPeriod(month, i18n.language, true)}
+          </button>
+        ))}
+      </div>
+      {period !== now && (
+        <Button look="tonal" className="mt-5 w-full" onClick={() => onChoose(now)}>
+          {t("common.this_month")}
+        </Button>
+      )}
+    </Sheet>
   );
 }
 
