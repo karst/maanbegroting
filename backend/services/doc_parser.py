@@ -130,12 +130,17 @@ _ITEM_LINE = re.compile(
     (?P<name>\S.*?)\s+
     (?:€?\s*{_AMOUNT}\s+)?           # unit price, not needed
     €?\s*(?P<amount>{_AMOUNT})
-    (?:\s+[A-Z%*]{{1,2}})?\s*$       # VAT or bonus marker
+    (?:\s+(?P<mark>[A-Z%*]{{1,2}}))?\s*$  # VAT or bonus
     """,
     re.VERBOSE | re.IGNORECASE,
 )
 _TOTAL = re.compile(r"^\s*(?:totaal|total|te betalen|amount due)\b", re.I)
 _NOT_AN_ITEM = re.compile(r"^\s*(?:sub\s?-?tota+l|btw|vat|pin|kaart|contant|wisselgeld)", re.I)
+# The discounts added up, sometimes followed by how they are made up.
+_ALL_DISCOUNTS = re.compile(
+    r"^\s*(?:(?:uw|jouw|je|your|totaal|total|totale)\s+)(?:voordeel|korting|bonus|discount|savings)\b",
+    re.I,
+)
 _DISCOUNT = re.compile(r"\b(?:bonus|korting|actie|discount|voordeel)\b", re.I)
 
 _SUB_CATEGORY_WORDS = {
@@ -143,31 +148,40 @@ _SUB_CATEGORY_WORDS = {
     ReceiptSubCategory.HOUSEHOLD: "afwas wasmiddel toilet papier schoonmaak zeep shampoo tandpasta",
     ReceiptSubCategory.DAIRY: "melk yoghurt kwark kaas boter vla milk cheese butter",
     ReceiptSubCategory.MEAT_VEG: "kip kipfilet gehakt vlees worst ham vis zalm tofu vega "
-    "chicken beef",
-    ReceiptSubCategory.FRESH_PRODUCE: "appel banan tomaat tomaten sla komkommer paprika ui "
-    "aardappel fruit groente apple potato",
-    ReceiptSubCategory.DRINKS_SNACKS: "cola bier wijn sap chips koek chocola snoep koffie thee "
-    "beer wine juice coffee",
+    "chicken beef burger hamburg garnalen",
+    ReceiptSubCategory.FRESH_PRODUCE: "appel banan tomaat tomaten sla ijsbergsla avocado bonen "
+    "komkommer paprika ui aardappel fruit groente apple potato",
+    ReceiptSubCategory.DRINKS_SNACKS: "cola bier wijn sap smoothie chips koek chocola snoep "
+    "koffie thee beer wine juice coffee",
 }
 
 
 def parse_receipt_text(text: str) -> ReceiptData:
     receipt = ReceiptData()
+    has_bonus: set[int] = set()  # positions of the items that are marked for a discount
+    in_summary = False
     for line in text.splitlines():
         match = _ITEM_LINE.match(line)
+        if _ALL_DISCOUNTS.match(line):
+            in_summary = True  # each of these has been a line of its own
+            continue
         if _TOTAL.match(line):
             if match:
                 receipt.total_cents = parse_cents(match["amount"])
                 break  # what follows is payment and VAT
             continue
-        if not match or _NOT_AN_ITEM.match(line):
+        if not match or in_summary:
             continue
-
         name, amount = match["name"].strip(), parse_cents(match["amount"])
+        # Also by name, because a subtotal can start with the number of articles.
+        if _NOT_AN_ITEM.match(line) or _NOT_AN_ITEM.match(name):
+            continue
         if amount < 0 or _DISCOUNT.search(name):
-            _add_discount(receipt.items, name, abs(amount))
+            _add_discount(receipt.items, has_bonus, name, abs(amount))
             continue
         quantity = (match["weight"] or match["count"] or "1").replace(",", ".")
+        if (match["mark"] or "").upper() == "B":
+            has_bonus.add(len(receipt.items))
         receipt.items.append(
             ReceiptItem(name, amount, float(quantity), sub_category=_sub_category(name))
         )
@@ -180,13 +194,27 @@ def reconcile_receipt(items: list[ReceiptItem], transaction_amount_cents: int) -
     return lines + transaction_amount_cents
 
 
-def _add_discount(items: list[ReceiptItem], name: str, cents: int) -> None:
-    words = set(_DISCOUNT.sub(" ", name).casefold().split())
-    for item in items:
-        if words & set(item.item_name.casefold().split()):
+def _add_discount(items: list[ReceiptItem], has_bonus: set[int], name: str, cents: int) -> None:
+    if not cents:
+        return
+    marked_first = sorted(range(len(items)), key=lambda i: i not in has_bonus)
+    for i in marked_first:
+        item = items[i]
+        fits = item.discount_cents + cents <= item.line_total_cents
+        if fits and _names_item(_DISCOUNT.sub(" ", name), item.item_name):
             item.discount_cents += cents
             return
     items.append(ReceiptItem(name, 0, discount_cents=cents))
+
+
+def _names_item(discount: str, item: str) -> bool:
+    """They share a word, or the discount has the whole name in it without spaces. Short
+    words say too little: a shop puts its own initials before many names."""
+    words = [set(re.findall(r"\w{3,}", text.casefold())) for text in (discount, item)]
+    if words[0] & words[1]:
+        return True
+    joined = [re.sub(r"\W", "", text.casefold()) for text in (discount, item)]
+    return len(joined[1]) >= 5 and joined[1] in joined[0]
 
 
 def _sub_category(name: str) -> ReceiptSubCategory | None:

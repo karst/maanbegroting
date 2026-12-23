@@ -29,6 +29,28 @@ PINNEN 11,54
 BTW 9% 0,95
 """
 
+# The layout of a supermarket that counts the articles and adds up the discounts.
+WITH_SUMMARY = """AANTAL OMSCHRIJVING PRIJS BEDRAG
+SPAARKAART xx0001
+1 XX LIMONADE 4,00
++STATIEGELD 0,25
+1 VERSE PASTA 3,00
+1 XX KROKETTEN 5,00 B
+2 VERSE PASTA 3,00 6,00 B
+7 SUBTOTAAL 18,25
+BONUS QXVERSEPASTAA -1,50
+BONUS XXKROKETTEN -0,75
+BONUS ZOUT&ZOET& -0,60
+100 MIJN XX PUNTEN -1,00
+UW VOORDEEL 3,85
+Waarvan
+BONUS BOX EXTRA 0,60
+TOTAAL 14,40
+PINNEN 14,40
+BTW OVER EUR
+TOTAAL 13,21 1,19
+"""
+
 PAYSLIP = """Voorbeeld Werkgever
 Loonstrook maart 2026
 Omschrijving Periode Cumulatief
@@ -66,6 +88,34 @@ def test_receipt_discount_goes_to_the_item_it_names():
 
 def test_discount_that_names_no_item_is_kept_as_its_own_line():
     receipt = parse_receipt_text("BROOD 2,00\nKORTING ACTIE -0,25\nTOTAAL 1,75")
+    assert reconcile_receipt(receipt.items, -175) == 0
+
+
+def test_subtotal_and_summary_of_discounts_are_not_lines():
+    receipt = parse_receipt_text(WITH_SUMMARY)
+    assert [i.item_name for i in receipt.items] == [
+        "XX LIMONADE",
+        "+STATIEGELD",
+        "VERSE PASTA",
+        "XX KROKETTEN",
+        "VERSE PASTA",
+        "BONUS ZOUT&ZOET&",
+        "MIJN XX PUNTEN",
+    ]
+    assert receipt.total_cents == 1440
+    assert reconcile_receipt(receipt.items, -1440) == 0
+
+
+def test_a_discount_in_one_word_finds_its_item_with_a_bonus_mark_first():
+    items = parse_receipt_text(WITH_SUMMARY).items
+    assert [i.discount_cents for i in items] == [0, 0, 0, 75, 150, 60, 100]
+
+
+def test_total_discount_is_not_the_total():
+    receipt = parse_receipt_text(
+        "BROOD 2,00\nKORTING BROOD -0,25\nTOTAAL KORTING 0,25\nTOTAAL 1,75"
+    )
+    assert receipt.total_cents == 175
     assert reconcile_receipt(receipt.items, -175) == 0
 
 
