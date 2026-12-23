@@ -205,6 +205,27 @@ async def test_a_proxy_error_does_not_end_the_connection(hass, entry, app):
     assert hass.states.get("sensor.maanbegroting_left_to_spend").state == "unavailable"
 
 
+async def test_a_problem_with_the_meters_does_not_stop_the_totals(hass, app, hass_admin_user):
+    app.clear_requests()
+    app.put(f"{URL}/api/ha/energy", status=422, json={"detail": []})
+    app.put(f"{URL}/api/ha/link", json={})
+    app.get(f"{URL}/api/ha/summary", json=SUMMARY)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"url": URL, "secret": "s"},
+        options={"users": [hass_admin_user.id], "gas": ["sensor.gas"]},
+    )
+    entry.add_to_hass(hass)
+    rows = {"sensor.gas": [{"start": dt_util.utcnow().timestamp() - 90000, "change": 1.0}]}
+    with patch(
+        "custom_components.budget_sync.coordinator.statistics_during_period", return_value=rows
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert len(sent(app, "PUT", "energy")) == 1
+    assert hass.states.get("sensor.maanbegroting_left_to_spend").state == "123.45"
+
+
 async def test_the_panel_explains_when_the_app_is_away_at_startup(
     hass, app, hass_ws_client, hass_admin_user
 ):
@@ -253,7 +274,7 @@ async def test_measured_days_are_added_up_per_utility(hass):
     date = (today - timedelta(days=1)).date().isoformat()
     assert result == [
         {"utility": "electricity", "day": date, "amount": 5.5},
-        {"utility": "gas", "day": date, "amount": 0.0},
+        {"utility": "gas", "day": date, "amount": -1.0},  # the app judges this
     ]
 
 

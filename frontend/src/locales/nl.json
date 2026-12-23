@@ -946,6 +946,9 @@
     "cost": "Totale kosten, vóór aftrek van wat je had betaald",
     "save": "Contract opslaan",
     "saved": "Contract opgeslagen",
-    "statement_incomplete": "Vul beide datums en het bedrag in, of laat ze alle drie leeg."
+    "statement_incomplete": "Vul beide datums en het bedrag in, of laat ze alle drie leeg.",
+    "skipped_one": "1 dag overgeslagen, omdat de meterstand niet kan kloppen",
+    "skipped_other": "{{count}} dagen overgeslagen, omdat de meterstanden niet kunnen kloppen",
+    "skipped_hint": "De prognose gebruikt voor deze dagen een schatting."
   }
 }

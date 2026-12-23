@@ -946,6 +946,9 @@
     "cost": "Total costs, before what you had paid",
     "save": "Save contract",
     "saved": "Contract saved",
-    "statement_incomplete": "Fill in both dates and the amount, or leave all three empty."
+    "statement_incomplete": "Fill in both dates and the amount, or leave all three empty.",
+    "skipped_one": "1 day skipped, because the meter reading cannot be right",
+    "skipped_other": "{{count}} days skipped, because the meter readings cannot be right",
+    "skipped_hint": "The forecast uses an estimate for these days instead."
   }
 }

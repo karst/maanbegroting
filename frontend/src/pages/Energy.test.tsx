@@ -16,6 +16,7 @@ const energy: EnergyForecast = {
     { utility: "electricity", unit: "kWh", measured: 900, expected: 2500, days_measured: 120 },
     { utility: "gas", unit: "m³", measured: 300, expected: 1100, days_measured: 120 },
   ],
+  skipped: [],
   missing: [],
   is_early: false,
   factor: null,
@@ -72,6 +73,7 @@ test("says how the year is going to end", async () => {
           difference_cents: -24000,
           advised_monthly_cents: 20000,
           status: "risk",
+          skipped: [{ utility: "gas", unit: "m³", day: "2026-12-10", amount: 4812 }],
         },
       ],
     },
@@ -79,5 +81,7 @@ test("says how the year is going to end", async () => {
   renderWithApp(<Energy />);
   await screen.findByText("Risk of paying extra");
   screen.getByText("€240");
+  screen.getByText("1 day skipped, because the meter reading cannot be right");
+  screen.getByText("4,812 m³");
   screen.getByText("An advance of €200.00 a month would fit.");
 });

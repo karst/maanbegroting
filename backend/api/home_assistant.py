@@ -58,7 +58,8 @@ class SessionIn(BaseModel):
 class UsageDay(BaseModel):
     utility: Utility
     day: date
-    amount: float = Field(ge=0, le=100_000, allow_inf_nan=False)
+    # Meters make mistakes. The forecast leaves out what cannot be right.
+    amount: float = Field(allow_inf_nan=False)
 
 
 class EnergyIn(BaseModel):

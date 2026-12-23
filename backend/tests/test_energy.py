@@ -148,7 +148,81 @@ def test_without_a_contract_the_meters_are_still_shown(seeded):
     assert found["contracts"][1]["is_set"] is False
 
 
+# --- Readings that cannot be right ---
+
+
+def change(session, utility, day, amount):
+    session.get(EnergyUsage, (utility, date.fromisoformat(day))).amount = amount
+    session.flush()
+
+
+def test_an_impossible_day_is_skipped_and_estimated(seeded):
+    use(seeded, Utility.GAS, "2027-01-01", "2028-06-30", 3)
+    contract(seeded, gas_microeur=EURO)
+    right = report(seeded)
+    change(seeded, Utility.GAS, "2028-02-10", 4812)
+    change(seeded, Utility.GAS, "2028-02-11", -4809)  # the meter corrected itself
+    change(seeded, Utility.GAS, "2027-08-10", 60)  # possible somewhere, but not here
+    result = report(seeded)
+    assert result["expected_cents"] == pytest.approx(right["expected_cents"], rel=0.005)
+    assert result["usage"][0]["measured"] == 180 * 3
+    assert result["skipped"] == [
+        {"utility": "gas", "unit": "m³", "day": date(2028, 2, 11), "amount": -4809},
+        {"utility": "gas", "unit": "m³", "day": date(2028, 2, 10), "amount": 4812},
+    ]
+
+
+def test_a_cold_day_or_a_charged_car_is_not_skipped(seeded):
+    use(seeded, Utility.GAS, "2028-01-01", "2028-06-30", 0.3)
+    use(seeded, Utility.ELECTRICITY, "2028-01-01", "2028-06-30", 8)
+    contract(seeded, gas_microeur=EURO, electricity_microeur=EURO)
+    change(seeded, Utility.GAS, "2028-04-10", 14)
+    change(seeded, Utility.ELECTRICITY, "2028-04-10", 85)
+    assert report(seeded)["skipped"] == []
+
+
+def test_a_house_that_always_uses_much_is_believed(seeded):
+    use(seeded, Utility.GAS, "2028-01-01", "2028-06-30", 40)
+    contract(seeded, gas_microeur=EURO)
+    assert report(seeded)["skipped"] == []
+
+
+def test_the_first_reading_can_be_impossible_too(seeded):
+    use(seeded, Utility.GAS, "2028-06-28", "2028-06-30", 1)
+    contract(seeded, gas_microeur=EURO)
+    change(seeded, Utility.GAS, "2028-06-28", 3000)
+    assert [s["amount"] for s in report(seeded)["skipped"]] == [3000]
+
+
+def test_a_skipped_day_does_not_spoil_the_correction(seeded):
+    use(seeded, Utility.GAS, "2027-01-01", "2028-06-30", 2)
+    row = contract(seeded, gas_microeur=EURO)
+    row.statement_from, row.statement_to = date(2027, 1, 1), date(2027, 12, 31)
+    row.statement_cents = 80300
+    change(seeded, Utility.GAS, "2027-03-03", 5000)
+    assert report(seeded)["factor"] == 1.1
+    row.pays_actual = True
+    acc = account(seeded)
+    for month, days in ((2, 31), (3, 29), (4, 31), (5, 30)):
+        supplier = {"category": category(seeded, "energy")}
+        tx(seeded, acc, f"2028-{month:02}-15", -days * 240, "Supplier", **supplier)
+    change(seeded, Utility.GAS, "2028-02-10", 5000)
+    assert report(seeded)["factor"] == 1.2
+
+
 # --- Over HTTP ---
+
+
+def test_strange_values_are_accepted_so_the_other_days_arrive(client, db):
+    from backend.tests.test_home_assistant import connect
+
+    ha = {"Authorization": f"Bearer {connect(client).json()['secret']}"}
+    days = [
+        {"utility": "gas", "day": "2026-01-01", "amount": 5e8},
+        {"utility": "gas", "day": "2026-01-02", "amount": -7000.5},
+        {"utility": "gas", "day": "2026-01-03", "amount": 2},
+    ]
+    assert client.put("/api/ha/energy", json={"days": days}, headers=ha).json() == {"days": 3}
 
 
 def test_home_assistant_sends_days_and_the_app_forecasts(client, db):

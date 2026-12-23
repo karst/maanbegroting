@@ -466,6 +466,8 @@ export interface EnergyForecast {
     expected: number;
     days_measured: number;
   }[];
+  /** Days on which the meter cannot have been right. Newest first. */
+  skipped: { utility: Utility; unit: string; day: string; amount: number }[];
   /** Meters without a tariff. */
   missing: Utility[];
   is_early: boolean;

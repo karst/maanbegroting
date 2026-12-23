@@ -61,7 +61,14 @@ class BudgetCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         days = RECENT_DAYS if self._energy_sent else HISTORY_DAYS
         measured = await async_measured(self.hass, meters, days)
         if measured:
-            await self.app.send_energy(measured)
+            try:
+                await self.app.send_energy(measured)
+            except LinkRevoked:
+                raise
+            except AppError as error:
+                # The totals do not need it. The next round tries again.
+                LOGGER.warning("Could not send the meter readings: %s", error)
+                return
         self._energy_sent = now
 
 
@@ -92,9 +99,9 @@ async def async_measured(
                     continue
                 day = dt_util.as_local(dt_util.utc_from_timestamp(row["start"])).date()
                 totals[day.isoformat()] = totals.get(day.isoformat(), 0.0) + change
-        # A meter that was replaced or corrected can go down; that is no use.
+        # As it is, also when it cannot be right: the app leaves such days out, and says so.
         result += [
-            {"utility": utility, "day": day, "amount": round(max(amount, 0.0), 4)}
+            {"utility": utility, "day": day, "amount": round(amount, 4)}
             for day, amount in sorted(totals.items())
         ]
     return result

@@ -135,6 +135,24 @@ function Contract({ forecast: c, onEdit }: { forecast: EnergyForecast; onEdit: (
           </li>
         ))}
       </ul>
+      {c.skipped.length > 0 && (
+        <details className="mt-5">
+          <summary className="flex min-h-11 w-fit items-center text-sm font-medium text-warn">
+            {t("energy.skipped", { count: c.skipped.length })}
+          </summary>
+          <p className="mb-3 text-sm text-ink-2">{t("energy.skipped_hint")}</p>
+          <ul className="grid grid-cols-1 gap-1.5 text-sm">
+            {c.skipped.map((s) => (
+              <li key={`${s.utility}-${s.day}`} className="flex justify-between gap-4">
+                <span className="text-ink-2">
+                  {t(`energy.utility.${s.utility}`)}, {formatDay(s.day, i18n.language)}
+                </span>
+                <span className="amount">{amount(s.amount, s.unit)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {!c.is_set && <p className="mt-5 text-ink-2">{t("energy.set_hint")}</p>}
       {c.missing.length > 0 && (
         <div className="mt-5">
