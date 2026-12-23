@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { CardStatements } from "../components/CardStatements";
 import { Predictions } from "../components/Predictions";
-import { TransactionRow } from "../components/TransactionRow";
+import { RoutedRow, TransactionRow } from "../components/TransactionRow";
 import { SuggestedTransfer, TransactionSheet } from "../components/TransactionSheet";
 import { Button, Chips, Empty, Loaded, PeriodPicker } from "../components/ui";
 import { type ApiError, api, query } from "../lib/api";
@@ -36,6 +36,8 @@ export function Transactions() {
   const nameOf = useCategoryName();
   const category = groups.data?.flatMap((g) => g.categories).find((c) => String(c.id) === categoryId);
 
+  // On the list of one kind of account it does matter whether money came in or went out.
+  const isWhole = type === "all";
   const filters = {
     // Searching looks through all months.
     period: search ? null : period,
@@ -43,6 +45,7 @@ export function Transactions() {
     category_id: categoryId,
     account_type: type === "all" || type === "uncategorized" ? null : type,
     ...(type === "uncategorized" ? { uncategorized: true, is_internal_transfer: false } : {}),
+    ...(isWhole ? { merge_transfers: true } : {}),
     limit: PAGE,
   };
   const pages = useInfiniteQuery<TransactionPage, ApiError>({
@@ -147,7 +150,11 @@ export function Transactions() {
                   <div className="stack">
                     {list.map((tx) => (
                       <div key={tx.id}>
-                        <TransactionRow transaction={tx} onOpen={() => setOpen(tx)} />
+                        {isWhole && tx.is_internal_transfer ? (
+                          <RoutedRow transaction={tx} onOpen={() => setOpen(tx)} />
+                        ) : (
+                          <TransactionRow transaction={tx} onOpen={() => setOpen(tx)} />
+                        )}
                       </div>
                     ))}
                   </div>

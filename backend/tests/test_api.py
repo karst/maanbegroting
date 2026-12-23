@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from backend.enums import AccountType, LinkStatus, TransferKind
 from backend.models import Category, Transaction, TransferLink
-from backend.services.matcher import run_matcher
+from backend.services.matcher import link_manually, run_matcher
 from backend.tests.factories import account, tx
 from backend.tests.test_csv_import import ING
 from backend.tests.test_doc_parser import PAYSLIP, RECEIPT, make_pdf
@@ -499,3 +499,54 @@ def test_details_of_a_number(client, db):
     assert body["total_cents"] == 999
     assert client.get("/api/briefing/details?period=2026-03&part=x").status_code == 422
     assert "week" in ok(client.get("/api/briefing?period=2026-03"))
+
+
+def _transfer(db, one, other, cents=15000, day="2026-03-02", arrives="2026-03-02"):
+    out = tx(db, one, day, -cents, "To savings")
+    into = tx(db, other, arrives, cents, "From daily")
+    db.flush()
+    link_manually(db, "own_accounts", {out: "outgoing", into: "incoming"})
+    return out, into
+
+
+def test_both_sides_of_a_transfer_are_one_row(client, db):
+    daily, savings = account(db), account(db, AccountType.SAVINGS)
+    out, _ = _transfer(db, daily, savings)
+    shop = tx(db, daily, "2026-03-03", -999, "Webshop")
+    db.commit()
+    page = ok(client.get("/api/transactions?period=2026-03&merge_transfers=true"))
+    assert (page["total"], [i["id"] for i in page["items"]]) == (2, [shop.id, out.id])
+    assert ok(client.get("/api/transactions?period=2026-03"))["total"] == 3
+
+
+def test_a_side_stays_when_the_other_one_is_not_in_the_list(client, db):
+    daily, savings = account(db), account(db, AccountType.SAVINGS, name="Jar")
+    out, into = _transfer(db, daily, savings, day="2026-03-31", arrives="2026-04-01")
+    db.commit()
+    for filters, expected in (
+        ("period=2026-03", out),
+        ("period=2026-04", into),
+        ("account_type=savings", into),
+        ("", out),
+    ):
+        page = ok(client.get(f"/api/transactions?merge_transfers=true&{filters}"))
+        assert [i["id"] for i in page["items"]] == [expected.id], filters
+
+
+def test_a_suggested_transfer_is_still_two_rows(client, db):
+    daily, savings = account(db), account(db, AccountType.SAVINGS)
+    _transfer(db, daily, savings)
+    db.scalars(select(TransferLink)).one().status = LinkStatus.SUGGESTED
+    db.commit()
+    assert ok(client.get("/api/transactions?merge_transfers=true"))["total"] == 2
+
+
+def test_a_paypal_purchase_stays_beside_the_money_that_paid_for_it(client, db):
+    bank, wallet = account(db), account(db, AccountType.PAYPAL)
+    tx(db, bank, "2026-03-03", -999, "PayPal")
+    tx(db, wallet, "2026-03-02", 999, description="Bankstorting")
+    tx(db, wallet, "2026-03-02", -999, "Webshop")
+    run_matcher(db)
+    db.commit()
+    page = ok(client.get("/api/transactions?merge_transfers=true"))
+    assert [i["counterparty_name"] for i in page["items"]] == ["PayPal", "Webshop"]

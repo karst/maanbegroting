@@ -283,7 +283,9 @@
     "has_note": "with note",
     "internal_from": "Own transfer from {{account}}",
     "internal_to": "Own transfer to {{account}}",
-    "new_category": "Create your own category"
+    "new_category": "Create your own category",
+    "internal_unknown": "Unknown account",
+    "route_to": "to"
   },
   "transfer": {
     "title": "Link",
@@ -294,7 +296,7 @@
     "linked": "Linked",
     "unlink": "Unlink",
     "unlinked": "Unlinked",
-    "explain_own_accounts": "Does not count as spending or income.",
+    "explain_own_accounts": "Moved between your own accounts, so it does not count as spending or income.",
     "explain_paypal": "Money going to or from PayPal does not count. The purchase itself counts once.",
     "explain_credit_card": "The separate card expenses count, the settlement does not.",
     "outgoing": "From this account",
@@ -304,7 +306,8 @@
     "ask": "Is this a {{amount}} transfer between your own accounts?",
     "ask_credit_card": "Is this your credit card settlement ({{amount}})? Its separate expenses were not found. If yes, this amount no longer counts as spending.",
     "yes": "Yes, link",
-    "no": "No"
+    "no": "No",
+    "unseen": "The app has no transaction for this side."
   },
   "document": {
     "receipt": "Receipt",

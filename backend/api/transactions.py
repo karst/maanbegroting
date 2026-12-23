@@ -5,7 +5,7 @@ from datetime import date
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session, aliased, selectinload
 
 from backend.api.deps import Db, Period, RowId, found
@@ -29,8 +29,8 @@ from backend.models import (
     TransferLink,
     TransferLinkMember,
 )
-from backend.services.credit_card import is_settlement
 from backend.services.categorizer import categorize
+from backend.services.credit_card import is_settlement
 from backend.services.insights import month_range
 from backend.services.matcher import confirm_link, link_manually, run_matcher, unlink
 from backend.services.subscription_detector import normalize_counterparty
@@ -156,9 +156,12 @@ def list_transactions(
     is_internal_transfer: bool | None = None,
     amount_cents: int | None = Query(default=None, ge=-(10**12), le=10**12),
     search: str | None = Query(default=None, max_length=100),
+    merge_transfers: bool = False,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0, le=10**9),
 ) -> TransactionPage:
+    """With `merge_transfers` a transfer between own accounts is one item: the side that the
+    money left. The other side is only given when that one is not in the result."""
     query = select(Transaction).join(Transaction.account)
     if period:
         query = query.where(Transaction.booked_on.between(*month_range(period)))
@@ -188,6 +191,9 @@ def list_transactions(
         )
         query = query.where(or_(*(c.icontains(search, autoescape=True) for c in columns)))
 
+    if merge_transfers:
+        query = query.where(Transaction.id.not_in(_arrived_from(query)))
+
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     rows = db.scalars(
         query.options(selectinload(Transaction.category), selectinload(Transaction.attachments))
@@ -196,6 +202,29 @@ def list_transactions(
         .offset(offset)
     )
     return TransactionPage(total=total or 0, items=[transaction_out(t) for t in rows])
+
+
+def _arrived_from(listed: Select[tuple[Transaction]]) -> Select[tuple[int]]:
+    """The incoming sides of transfers of which the outgoing side is in the list too."""
+    outgoing, incoming = aliased(TransferLinkMember), aliased(TransferLinkMember)
+    sides = (
+        select(TransferLinkMember.link_id)
+        .where(TransferLinkMember.role != LinkRole.COVERED)
+        .group_by(TransferLinkMember.link_id)
+        .having(func.count() == 2)
+    )
+    return (
+        select(incoming.transaction_id)
+        .join(outgoing, outgoing.link_id == incoming.link_id)
+        .join(TransferLink, TransferLink.id == incoming.link_id)
+        .where(
+            TransferLink.status == LinkStatus.CONFIRMED,
+            incoming.role == LinkRole.INCOMING,
+            outgoing.role == LinkRole.OUTGOING,
+            outgoing.link_id.in_(sides),
+            outgoing.transaction_id.in_(listed.with_only_columns(Transaction.id)),
+        )
+    )
 
 
 @router.patch("/transactions/{transaction_id}")

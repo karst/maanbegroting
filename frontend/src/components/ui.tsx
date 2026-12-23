@@ -12,7 +12,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { currentPeriod, formatPeriod, shiftPeriod } from "../lib/dates";
 import { useErrorText, useMoney } from "../lib/hooks";
-import { centsToInput, parseCents } from "../lib/money";
+import { centsToInput, parseCents, formatRouted } from "../lib/money";
 import { useSheetGestures } from "../lib/sheet";
 
 const BUTTON = {
@@ -397,6 +397,12 @@ export function Amount({
 }) {
   const money = useMoney();
   return <span className={`amount ${className}`}>{money(cents, { sign })}</span>;
+}
+
+/** Money that only moved between own accounts. */
+export function RoutedAmount({ cents, className = "" }: { cents: number; className?: string }) {
+  const { i18n } = useTranslation();
+  return <span className={`amount text-ink-3 ${className}`}>{formatRouted(cents, i18n.language)}</span>;
 }
 
 export function Note({ tone = "plain", children }: { tone?: "plain" | "bad" | "warn"; children: ReactNode }) {

@@ -18,6 +18,10 @@ export function formatCents(
   }).format((cents || 0) / 100); // `|| 0` turns -0 into 0
 }
 
+/** For money that only moved between own accounts: nothing gained, nothing lost. */
+export const formatRouted = (cents: number, language: string) =>
+  `±${formatCents(Math.abs(cents), language)}`;
+
 /** Accepts 1.234,56 and 1,234.56. Returns null when it is not an amount. */
 export function parseCents(text: string): number | null {
   const value = text.replace(/[€\s\u00a0]/g, "");

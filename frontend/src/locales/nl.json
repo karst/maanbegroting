@@ -283,7 +283,9 @@
     "has_note": "met notitie",
     "internal_from": "Eigen overboeking van {{account}}",
     "internal_to": "Eigen overboeking naar {{account}}",
-    "new_category": "Eigen categorie maken"
+    "new_category": "Eigen categorie maken",
+    "internal_unknown": "Onbekende rekening",
+    "route_to": "naar"
   },
   "transfer": {
     "title": "Koppeling",
@@ -294,7 +296,7 @@
     "linked": "Gekoppeld",
     "unlink": "Ontkoppelen",
     "unlinked": "Ontkoppeld",
-    "explain_own_accounts": "Telt niet mee als uitgave of inkomen.",
+    "explain_own_accounts": "Verplaatst tussen je eigen rekeningen, dus het telt niet als uitgave of inkomen.",
     "explain_paypal": "Geld van of naar PayPal telt niet mee. De aankoop zelf telt één keer.",
     "explain_credit_card": "De losse creditcarduitgaven tellen mee, de verrekening niet.",
     "outgoing": "Van deze rekening",
@@ -304,7 +306,8 @@
     "ask": "Is dit een overboeking van {{amount}} tussen je eigen rekeningen?",
     "ask_credit_card": "Is dit de verrekening van je creditcard ({{amount}})? De losse uitgaven zijn niet gevonden. Bij ja telt dit bedrag niet meer mee als uitgave.",
     "yes": "Ja, koppelen",
-    "no": "Nee"
+    "no": "Nee",
+    "unseen": "Van deze kant heeft de app geen transactie."
   },
   "document": {
     "receipt": "Bon",

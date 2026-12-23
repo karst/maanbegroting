@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import type { Transaction } from "../lib/types";
 import { renderWithApp } from "../test/render";
 import { fakeServer } from "../test/server";
-import { TransactionRow } from "./TransactionRow";
+import { RoutedRow, TransactionRow } from "./TransactionRow";
 import { TransactionSheet } from "./TransactionSheet";
 
 const accounts = [
@@ -80,4 +80,40 @@ test("in a link each side is named after the account it is on", async () => {
   renderWithApp(<TransactionSheet transaction={open} onClose={() => {}} />);
   const note = await screen.findByText(/To this account/);
   expect(note.closest("div")!.textContent).toContain("Holiday jar");
+  // Both sides, in the order the money went, under one neutral amount.
+  const text = document.body.textContent!;
+  expect(text).toContain("±€100.00");
+  expect(text.indexOf("From this account")).toBeLessThan(text.indexOf("To this account"));
+  expect(text).toMatch(/Daily-€100.00.*Holiday jar\+€100.00/);
+});
+
+test("one row says where the money came from and went, whichever side it is", async () => {
+  fakeServer({ "GET /api/accounts": accounts });
+  const arrived = { ...transfer, account_id: 2, transfer_account_id: 1, amount_cents: 10000 };
+  for (const side of [transfer, arrived]) {
+    const { unmount } = renderWithApp(<RoutedRow transaction={side} onOpen={() => {}} />);
+    const row = await screen.findByRole("button", { name: /Daily.*to.*Holiday jar.*±€100.00/ });
+    expect(row.textContent).not.toContain("Oranje");
+    unmount();
+  }
+});
+
+test("an account without transactions in the app is still named", async () => {
+  const open = { ...transfer, booked_on: "2026-03-01", description: "", user_note: null };
+  fakeServer({
+    "GET /api/accounts": accounts,
+    "GET /api/categories": [],
+    "GET /api/transfers": [
+      {
+        id: 1,
+        kind: "own_accounts",
+        status: "confirmed",
+        members: [{ role: "outgoing", transaction: open }],
+      },
+    ],
+  });
+  renderWithApp(<TransactionSheet transaction={open} onClose={() => {}} />);
+  const side = (await screen.findByText("To this account")).closest("div")!;
+  expect(side.textContent).toContain("Holiday jar");
+  screen.getByText("The app has no transaction for this side.");
 });

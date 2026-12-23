@@ -82,6 +82,13 @@ export function useTransactionNames() {
       tx.counterparty_name ||
       tx.description ||
       t("transaction.no_name"),
+    /** Where the money of an own transfer came from, and where it went. */
+    route: (tx: Transaction) => {
+      const here = nameOf(tx.account_id) ?? t("transaction.internal");
+      const other =
+        nameOf(tx.transfer_account_id) || tx.counterparty_name || t("transaction.internal_unknown");
+      return tx.amount_cents < 0 ? { from: here, to: other } : { from: other, to: here };
+    },
     transfer: (tx: Transaction) => {
       const account = nameOf(tx.account_id);
       if (!account) return t("transaction.internal");
