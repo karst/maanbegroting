@@ -479,3 +479,14 @@ def test_savings_hang_under_the_account_they_move_money_with(client, db):
     body = {"name": "New", "account_type": "savings", "budget_scope": "savings"}
     body |= {"tracking_mode": "shadow_ledger", "parent_account_id": own.id}
     assert client.post("/api/accounts", json=body).json()["parent_id"] == own.id
+
+
+def test_subscriptions_say_whether_they_run_through_paypal(client, db):
+    bank, wallet = account(db), account(db, AccountType.PAYPAL)
+    for month in (1, 2, 3):
+        tx(db, wallet, f"2026-0{month}-10", -999, "Streamflix")
+        tx(db, bank, f"2026-0{month}-10", -2500, "Sportschool")
+    db.commit()
+    ok(client.post("/api/subscriptions/detect"))
+    rows = ok(client.get("/api/subscriptions"))
+    assert {r["name"]: r["via_paypal"] for r in rows} == {"Streamflix": True, "Sportschool": False}

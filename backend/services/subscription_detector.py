@@ -3,17 +3,24 @@
 import calendar
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from statistics import median
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
-from backend.enums import Cadence, Origin, SubscriptionReview
-from backend.models import Subscription, Transaction
+from backend.enums import (
+    Cadence,
+    LinkRole,
+    LinkStatus,
+    Origin,
+    SubscriptionReview,
+    TransferKind,
+)
+from backend.models import Subscription, Transaction, TransferLink, TransferLinkMember
 
 AMOUNT_MARGIN = 0.05
 
@@ -119,7 +126,9 @@ def detect(transactions: Iterable[Transaction]) -> list[Detected]:
 
 def run_detector(session: Session) -> list[Subscription]:
     """Refresh known subscriptions and put new ones in the inbox. Returns the new ones."""
+    _name_the_shops(session)
     known = list(session.scalars(select(Subscription)))
+    named = {s.id for s in known if not _is_paypal(s.normalized_counterparty)}
     transactions = session.scalars(
         select(Transaction).where(
             Transaction.amount_cents < 0, Transaction.is_internal_transfer.is_(False)
@@ -128,6 +137,8 @@ def run_detector(session: Session) -> list[Subscription]:
     transactions = list(transactions)
     new, refreshed = [], set()
     for found in detect(transactions):
+        if _is_paypal(found.normalized) and found.last.subscription_id in named:
+            continue  # from before the PayPal history; the shop is known by now
         subscription = _find_known(found, known)
         if subscription is None:
             subscription = Subscription(
@@ -159,6 +170,76 @@ def run_detector(session: Session) -> list[Subscription]:
             _follow(subscription, transactions)
     session.flush()
     return new
+
+
+def _is_paypal(party: str) -> bool:
+    return "paypal" in party.split()
+
+
+def _name_the_shops(session: Session) -> None:
+    """A bank only says "PayPal". Once the purchases behind those charges are here, the
+    subscription continues under the name of the shop."""
+    moved, bought = aliased(TransferLinkMember), aliased(TransferLinkMember)
+    pairs = session.execute(
+        select(moved, bought)
+        .join(TransferLink, TransferLink.id == moved.link_id)
+        .outerjoin(
+            bought,
+            (bought.link_id == moved.link_id) & (bought.role == LinkRole.COVERED),
+        )
+        .where(
+            TransferLink.kind == TransferKind.PAYPAL,
+            TransferLink.status == LinkStatus.CONFIRMED,
+            moved.role != LinkRole.COVERED,
+        )
+    ).all()
+    purchases: dict[int, list[Transaction]] = defaultdict(list)
+    for moved_side, bought_side in pairs:
+        charge = moved_side.transaction
+        if charge.subscription_id is None:
+            continue
+        if bought_side and normalize_counterparty(bought_side.transaction.counterparty_name):
+            purchases[charge.subscription_id].append(bought_side.transaction)
+        charge.subscription_id = None  # it no longer counts, the purchase does
+
+    known = list(session.scalars(select(Subscription).order_by(Subscription.id)))
+    for subscription in [s for s in known if _is_paypal(s.normalized_counterparty)]:
+        found = purchases.get(subscription.id)
+        if not found:
+            continue
+        shops = Counter(normalize_counterparty(p.counterparty_name) for p in found)
+        shop = shops.most_common(1)[0][0]
+        same = [p for p in found if normalize_counterparty(p.counterparty_name) == shop]
+        last = max(same, key=lambda p: (p.booked_on, p.id))
+        twin = next(
+            (
+                s
+                for s in known
+                if s is not subscription
+                and s.normalized_counterparty == shop
+                and s.cadence == subscription.cadence
+                and _within_margin(-last.amount_cents, s.amount_cents)
+            ),
+            None,
+        )
+        kept = twin or subscription
+        for purchase in same:
+            purchase.subscription_id = kept.id
+        if twin:
+            for old in session.scalars(
+                select(Transaction).where(Transaction.subscription_id == subscription.id)
+            ).all():
+                old.subscription_id = twin.id
+            session.flush()
+            session.delete(subscription)
+            known.remove(subscription)
+            continue
+        if "paypal" in subscription.name.casefold():
+            subscription.name = last.counterparty_name
+        subscription.normalized_counterparty = shop
+        if subscription.review_status == SubscriptionReview.DISMISSED:
+            subscription.review_status = SubscriptionReview.DISCOVERED  # it was only "PayPal"
+    session.flush()
 
 
 def _follow(subscription: Subscription, transactions: list[Transaction]) -> None:

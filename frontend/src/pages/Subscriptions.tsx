@@ -34,7 +34,9 @@ export function Subscriptions() {
             .filter((s) => s.review_status === "accepted")
             .sort((a, b) => perMonth(b) - perMonth(a));
           const running = mine.filter((s) => s.tag !== "paused");
-          const total = Math.round(running.reduce((sum, s) => sum + perMonth(s), 0));
+          const sum = (part: Subscription[]) => Math.round(part.reduce((all, s) => all + perMonth(s), 0));
+          const total = sum(running);
+          const paypal = running.filter((s) => s.via_paypal);
           return (
             <>
               <header>
@@ -42,6 +44,11 @@ export function Subscriptions() {
                 {running.length > 0 && (
                   <p className="mt-2 text-ink-2">
                     {t("subscriptions.total", { month: money(total), year: money(total * 12) })}
+                  </p>
+                )}
+                {paypal.length > 0 && (
+                  <p className="text-sm text-ink-3">
+                    {t("subscriptions.paypal_total", { month: money(sum(paypal)) })}
                   </p>
                 )}
               </header>
@@ -101,6 +108,7 @@ function Found({ subscription: s }: { subscription: Subscription }) {
       {s.last_seen_on && (
         <p className="text-sm">
           {t("subscriptions.last_seen", { date: formatDay(s.last_seen_on, i18n.language) })}
+          {s.via_paypal && `, ${t("subscriptions.via_paypal")}`}
         </p>
       )}
       <div className="mt-4 flex flex-wrap gap-2">
@@ -167,6 +175,7 @@ function Row({ subscription: s, onOpen }: { subscription: Subscription; onOpen: 
     !paused &&
       s.next_expected_on &&
       t("subscriptions.next", { date: formatDay(s.next_expected_on, i18n.language) }),
+    s.via_paypal && t("subscriptions.via_paypal"),
   ].filter(Boolean);
   return (
     <button

@@ -295,7 +295,7 @@
     "unlink": "Unlink",
     "unlinked": "Unlinked",
     "explain_own_accounts": "Does not count as spending or income.",
-    "explain_paypal": "The PayPal purchase counts, the charge on your bank account does not.",
+    "explain_paypal": "Money going to or from PayPal does not count. The purchase itself counts once.",
     "explain_credit_card": "The separate card expenses count, the settlement does not.",
     "outgoing": "From this account",
     "incoming": "To this account",
@@ -426,7 +426,9 @@
     "removed_other": "{{count}} removed",
     "removed_explain": "The app no longer expects these. Put back anything that does come every month or year.",
     "put_back": "Put back",
-    "put_back_name": "Put back {{name}}"
+    "put_back_name": "Put back {{name}}",
+    "via_paypal": "through PayPal",
+    "paypal_total": "Of which through PayPal: {{month}} a month"
   },
   "accounts": {
     "none": "No accounts yet",
@@ -483,6 +485,17 @@
     "not_in_file": "Not in the file",
     "start": "Import",
     "bad_line": "Nothing was imported, because a line could not be read ({{detail}})."
+  },
+  "paypal": {
+    "title": "See what is behind your PayPal charges",
+    "text": "Your bank only shows ‘PayPal’. Link PayPal too, and every purchase and subscription gets the name of the shop. Nothing counts twice.",
+    "go": "Link PayPal",
+    "first": "Free use of Enable Banking only shows accounts that you link there first. So do that for PayPal too.",
+    "open": "Open API applications at Enable Banking and find Maanbegroting.",
+    "link": "Link accounts there once more, this time with PayPal and personal use. You log in at PayPal itself.",
+    "return": "Come back here and tap the button below. You log in at PayPal once more, now for this app.",
+    "linked": "I linked it, go to PayPal",
+    "missing": "Enable Banking does not offer PayPal for your country at the moment. You can still add an account of the type PayPal and import a CSV file from PayPal."
   },
   "bank": {
     "title": "Bank connection",

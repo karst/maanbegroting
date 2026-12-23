@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from backend.api.deps import Db, Period, PositiveCents, RowId, Today, found
 from backend.api.transactions import TransactionOut, transaction_out
 from backend.enums import (
+    AccountType,
     BudgetScope,
     Cadence,
     Essentiality,
@@ -25,6 +26,7 @@ from backend.models import (
     CategoryGroup,
     DismissedPrediction,
     Subscription,
+    Transaction,
     TransferLink,
 )
 from backend.services import forecast, insights
@@ -132,6 +134,7 @@ class SubscriptionOut(BaseModel):
     first_seen_on: date | None
     last_seen_on: date | None
     next_expected_on: date | None
+    via_paypal: bool = False
 
 
 class PredictionOut(BaseModel):
@@ -236,7 +239,29 @@ def list_subscriptions(
     query = select(Subscription).order_by(Subscription.name)
     if review_status:
         query = query.where(Subscription.review_status == review_status)
-    return [SubscriptionOut.model_validate(row) for row in db.scalars(query)]
+    through = _through_paypal(db)
+    return [
+        SubscriptionOut.model_validate(row).model_copy(update={"via_paypal": row.id in through})
+        for row in db.scalars(query)
+    ]
+
+
+def _through_paypal(db: Db) -> set[int]:
+    """Subscriptions of which the last charge ran through PayPal."""
+    last = {
+        t.subscription_id: t
+        for t in db.scalars(
+            select(Transaction)
+            .where(Transaction.subscription_id.is_not(None))
+            .order_by(Transaction.booked_on, Transaction.id)
+        )
+    }
+    return {
+        subscription_id
+        for subscription_id, t in last.items()
+        if t.account.account_type == AccountType.PAYPAL
+        or "paypal" in f"{t.counterparty_name} {t.description}".casefold()
+    }
 
 
 @router.post("/subscriptions", status_code=201)

@@ -10,7 +10,7 @@ counting something twice is visible to the user, silently hiding spending is not
 
 import re
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import timedelta
 
@@ -28,10 +28,12 @@ BANK_TYPES = {AccountType.PERSONAL, AccountType.JOINT}
 OWN_TYPES = BANK_TYPES | {AccountType.SAVINGS}
 
 _PAYPAL_FUNDING = re.compile(
-    r"bankstorting|storting|opwaardering|bank deposit|general card deposit|funding", re.I
+    r"bankstorting|\bstorting|opwaardering|bank deposit|general card deposit|\bfunding", re.I
 )
+_REFUND = re.compile(r"terugbetaling|terugstorting|restitutie|refund|reversal", re.I)
+_OWN_BANK = re.compile(r"paypal|\bbank\b", re.I)
 CARD_CHARGE = re.compile(r"\bING\s+credit\s?card\b", re.I)
-_PAYPAL_WITHDRAWAL = re.compile(r"opname|withdraw|overboeking naar bank|transfer to bank", re.I)
+_PAYPAL_WITHDRAWAL = re.compile(r"\bopname|withdraw|overboeking naar bank|transfer to bank", re.I)
 
 
 @dataclass
@@ -52,21 +54,45 @@ def run_matcher(session: Session) -> list[TransferLink]:
         )
     ):
         session.delete(link)
+    # Money put into PayPal is linked before the bank has booked it: look again.
+    for link in session.scalars(
+        select(TransferLink).where(
+            TransferLink.kind == TransferKind.PAYPAL,
+            TransferLink.status == LinkStatus.CONFIRMED,
+            TransferLink.origin == Origin.DETECTED,
+        )
+    ).all():
+        if len(link.members) == 1:
+            unlink(session, link)
+            session.delete(link)
     session.flush()
-
-    # A transaction that moved in a confirmed link is done. One the user has unlinked is
-    # left to the user. Covered purchases of a rejected link are free to match again.
-    taken: set[int] = set()
-    for member, status in session.execute(
-        select(TransferLinkMember, TransferLink.status).join(TransferLinkMember.link)
-    ):
-        if member.role != LinkRole.COVERED or status != LinkStatus.REJECTED:
-            taken.add(member.transaction_id)
 
     accounts = session.scalars(select(Account)).all()
     transactions = session.scalars(
         select(Transaction).order_by(Transaction.booked_on, Transaction.id)
     ).all()
+    # A card purchase through PayPal is on both. The one on the card counts, because it also
+    # belongs to a statement; that link and this one do not exclude each other.
+    cards = {a.id for a in accounts if a.account_type == AccountType.CREDIT_CARD}
+    charges = {
+        t.id: t
+        for t in transactions
+        if t.account_id in cards and t.amount_cents < 0 and "paypal" in _text(t).casefold()
+    }
+
+    # A transaction that moved in a confirmed link is done. One the user has unlinked is
+    # left to the user. Covered purchases of a rejected link are free to match again.
+    taken: set[int] = set()
+    for member, status, kind in session.execute(
+        select(TransferLinkMember, TransferLink.status, TransferLink.kind).join(
+            TransferLinkMember.link
+        )
+    ):
+        if kind == TransferKind.PAYPAL and member.transaction_id in charges:
+            del charges[member.transaction_id]
+        elif member.role != LinkRole.COVERED or status != LinkStatus.REJECTED:
+            taken.add(member.transaction_id)
+
     free = [t for t in transactions if t.id not in taken]
     own = {
         key: account_id
@@ -74,7 +100,10 @@ def run_matcher(session: Session) -> list[TransferLink]:
             select(OwnParty.key, OwnParty.account_id).where(OwnParty.is_own.is_(True))
         )
     }
-    links = [_store(session, p, Origin.DETECTED) for p in find_proposals(free, accounts, own)]
+    links = [
+        _store(session, p, Origin.DETECTED)
+        for p in find_proposals(free, accounts, own, list(charges.values()))
+    ]
     session.flush()
     return links
 
@@ -83,12 +112,13 @@ def find_proposals(
     transactions: Iterable[Transaction],
     accounts: Iterable[Account],
     own_parties: Mapping[str, int | None] | None = None,
+    card_charges: Sequence[Transaction] = (),
 ) -> list[Proposal]:
     """Pure matching logic; nothing is stored. `own_parties` has the account of each party,
-    or None when that is not in the app."""
+    or None when that is not in the app. `card_charges` were paid through PayPal."""
     matcher = _Matcher(list(transactions), list(accounts), own_parties or {})
     matcher.match_credit_cards()
-    matcher.match_paypal()
+    matcher.match_paypal(card_charges)
     matcher.match_own_accounts()
     return matcher.proposals
 
@@ -213,6 +243,20 @@ def _text(transaction: Transaction) -> str:
     return f"{transaction.counterparty_name} {transaction.description}"
 
 
+def _is_deposit(transaction: Transaction, spent_on: set[tuple]) -> bool:
+    """Money put into PayPal, by its text or else because it exactly pays for a purchase."""
+    text, name = _text(transaction), transaction.counterparty_name.strip()
+    if _REFUND.search(text):
+        return False
+    if _PAYPAL_FUNDING.search(text):
+        return True
+    # Without a name, the first line of the description was used instead.
+    from_someone = name and not transaction.description.startswith(name)
+    if from_someone and not _OWN_BANK.search(name):
+        return False
+    return (transaction.account_id, transaction.booked_on, transaction.amount_cents) in spent_on
+
+
 class _Matcher:
     def __init__(
         self,
@@ -260,13 +304,14 @@ class _Matcher:
             status = LinkStatus.CONFIRMED if expenses else LinkStatus.SUGGESTED
             self._propose(Proposal(TransferKind.CREDIT_CARD, status, roles, card))
 
-    def match_paypal(self) -> None:
+    def match_paypal(self, card_charges: Sequence[Transaction]) -> None:
         paypal = self._free({AccountType.PAYPAL})
-        funding = [t for t in paypal if t.amount_cents > 0 and _PAYPAL_FUNDING.search(_text(t))]
         withdrawals = [
             t for t in paypal if t.amount_cents < 0 and _PAYPAL_WITHDRAWAL.search(_text(t))
         ]
         purchases = [t for t in paypal if t.amount_cents < 0 and t not in withdrawals]
+        spent_on = {(t.account_id, t.booked_on, -t.amount_cents) for t in purchases}
+        funding = [t for t in paypal if t.amount_cents > 0 and _is_deposit(t, spent_on)]
 
         def mentions_paypal(transaction: Transaction) -> bool:
             return "paypal" in _text(transaction).casefold()
@@ -285,10 +330,22 @@ class _Matcher:
             wallet = self._account[(funded.get(debit) or bought[debit]).account_id]
             self._propose(Proposal(TransferKind.PAYPAL, LinkStatus.CONFIRMED, roles, wallet))
 
+        left = [t for t in purchases if t not in bought.values()]
+        for purchase, charge in self._pair_up(left, list(card_charges)).items():
+            roles = {purchase: LinkRole.OUTGOING, charge: LinkRole.COVERED}
+            card = self._account[charge.account_id]
+            self._propose(Proposal(TransferKind.PAYPAL, LinkStatus.CONFIRMED, roles, card))
+
         credits = [t for t in self._free(BANK_TYPES, sign=1) if mentions_paypal(t)]
         for withdrawal, credit in self._pair_up(withdrawals, credits).items():
             roles = {withdrawal: LinkRole.OUTGOING, credit: LinkRole.INCOMING}
             self._propose(Proposal(TransferKind.PAYPAL, LinkStatus.CONFIRMED, roles))
+
+        # The other side may still be on its way, but this is never income or spending.
+        for own, role in ((funding, LinkRole.INCOMING), (withdrawals, LinkRole.OUTGOING)):
+            for t in own:
+                if t.id not in self._used:
+                    self._propose(Proposal(TransferKind.PAYPAL, LinkStatus.CONFIRMED, {t: role}))
 
     def match_own_accounts(self) -> None:
         def other_side(transaction: Transaction) -> Account | None:

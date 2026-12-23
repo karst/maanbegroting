@@ -51,6 +51,7 @@ class FakeBank:
         self.pages = [{"transactions": [bank_tx("r1")], "continuation_key": None}]
         self.error = None
         self.refuses_key = False
+        self.names = ["ING"]
         self.accounts = [
             {
                 "uid": "uid-1",
@@ -69,9 +70,10 @@ class FakeBank:
         if self.refuses_key:
             return httpx.Response(401, json={"code": 401, "error": "UNAUTHORIZED"})
         if path == "/aspsps":
-            bank = {"name": "ING", "country": "NL", "psu_types": ["personal"]}
-            bank["maximum_consent_validity"] = 90 * 86400
-            return httpx.Response(200, json={"aspsps": [bank]})
+            shared = {"country": "NL", "psu_types": ["personal"]}
+            shared["maximum_consent_validity"] = 90 * 86400
+            banks = [{"name": name, **shared} for name in self.names]
+            return httpx.Response(200, json={"aspsps": banks})
         if path == "/auth":
             return httpx.Response(200, json={"url": "https://bank.test/login"})
         if path == "/sessions":
@@ -463,3 +465,87 @@ def test_the_key_can_be_removed_until_a_bank_is_connected(app, client, db, setup
 def test_settings_on_the_server_come_first(app, client, setup):
     app.state.bank_from_env = True
     assert setup[1]().json()["detail"] == "set_on_server"
+
+
+# --- PayPal ---
+
+
+@pytest.fixture
+def wallet(bank):
+    bank.names = ["ING", "PayPal"]
+    bank.accounts = [
+        {
+            "uid": "uid-p",
+            "identification_hash": "hash-p",
+            "account_id": None,
+            "cash_account_type": "CACC",
+            "name": "A. Holder",
+            "details": "holder@example.test",
+            "currency": "EUR",
+        }
+    ]
+    bank.pages = [
+        {
+            "transactions": [bank_tx("p1", creditor={"name": "Streamflix"}, creditor_account=None)],
+            "continuation_key": None,
+        }
+    ]
+    return bank
+
+
+def connect_paypal(client, bank):
+    url = "/api/bank/connections"
+    assert client.post(url, json={"bank_name": "PayPal", "country": "NL"}).status_code == 201
+    state = json.loads(bank.sent("/auth")[-1].content)["state"]
+    return client.get(f"/api/bank/callback?code=c&state={state}", follow_redirects=False)
+
+
+def test_paypal_becomes_a_paypal_account_without_showing_the_email_address(online, wallet, db):
+    connect_paypal(online, wallet)
+    (row,) = db.scalars(select(Account))
+    assert (row.account_type, row.name) == (AccountType.PAYPAL, "PayPal")
+
+
+def test_paypal_continues_the_account_that_was_filled_by_hand(online, wallet, db):
+    account(db, AccountType.PAYPAL, name="My PayPal")
+    db.commit()
+    connect_paypal(online, wallet)
+    db.expire_all()
+    (row,) = db.scalars(select(Account))
+    assert (row.name, row.provider_account_id) == ("My PayPal", "hash-p")
+
+
+def test_paypal_beside_the_bank_leaves_the_bank_connected(online, bank, db):
+    connect(online, bank)
+    bank.names = ["ING", "PayPal"]
+    bank.accounts = [
+        {
+            "uid": "uid-p",
+            "identification_hash": "hash-p",
+            "cash_account_type": "CACC",
+            "currency": "EUR",
+        }
+    ]
+    connect_paypal(online, bank)
+    assert len(online.get("/api/bank").json()["connections"]) == 2
+    assert {a.account_type for a in db.scalars(select(Account))} == {
+        AccountType.PERSONAL,
+        AccountType.PAYPAL,
+    }
+
+
+def test_a_foreign_purchase_takes_the_amount_of_its_conversion(provider, bank):
+    dollars = {"currency": "USD", "amount": "10.00"}
+    nobody = {"creditor": None, "remittance_information": ["General Currency Conversion"]}
+    bank.pages = [
+        {
+            "transactions": [
+                bank_tx("1", transaction_amount=dollars, creditor={"name": "Pixel Tools"}),
+                bank_tx("2", indicator="CRDT", transaction_amount=dollars, **nobody),
+                bank_tx("3", amount="9.30", **nobody),
+            ],
+            "continuation_key": None,
+        }
+    ]
+    (row,) = provider.transactions("uid-1", None)
+    assert (row.counterparty_name, row.amount_cents) == ("Pixel Tools", -930)

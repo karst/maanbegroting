@@ -242,6 +242,7 @@ export interface Subscription {
   category_id: number | null;
   last_seen_on: string | null;
   next_expected_on: string | null;
+  via_paypal: boolean;
 }
 
 export interface BankStatus {

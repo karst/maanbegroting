@@ -90,3 +90,50 @@ test("savings are shown under their main account, which can be changed", async (
     }),
   );
 });
+
+const connected = (...names: string[]) => ({
+  is_configured: true,
+  can_reset: false,
+  redirect_url: "https://b.test",
+  connections: names.map((bank_name, id) => ({
+    id,
+    bank_name,
+    status: "active",
+    days_left: 100,
+    last_synced_at: null,
+    last_error: null,
+    account_ids: [],
+  })),
+});
+const shared = { "GET /api/accounts": [card], "GET /api/own-parties": { own: [], suggested: [] } };
+
+test("PayPal can be linked beside a bank", async () => {
+  const server = fakeServer({
+    ...shared,
+    "GET /api/bank": connected("ING"),
+    "GET /api/bank/banks": ["ING", "PayPal"],
+    "POST /api/bank/connections": { url: "#paypal" },
+  });
+  const user = userEvent.setup();
+  renderWithApp(<Accounts />);
+  await user.click(await screen.findByRole("button", { name: "Link PayPal" }));
+  await user.click(await screen.findByRole("button", { name: "I linked it, go to PayPal" }));
+  await waitFor(() =>
+    expect(server.sent("POST /api/bank/connections")).toEqual([{ bank_name: "PayPal", country: "NL" }]),
+  );
+});
+
+test("when PayPal is not offered, importing a file is", async () => {
+  fakeServer({ ...shared, "GET /api/bank": connected("ING"), "GET /api/bank/banks": ["ING"] });
+  const user = userEvent.setup();
+  renderWithApp(<Accounts />);
+  await user.click(await screen.findByRole("button", { name: "Link PayPal" }));
+  await screen.findByText(/import a CSV file from PayPal/);
+});
+
+test("a linked PayPal is not offered again", async () => {
+  fakeServer({ ...shared, "GET /api/bank": connected("ING", "PayPal") });
+  renderWithApp(<Accounts />);
+  await screen.findByRole("heading", { name: "PayPal" });
+  expect(screen.queryByRole("button", { name: "Link PayPal" })).toBeNull();
+});

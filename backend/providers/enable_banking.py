@@ -1,6 +1,7 @@
 """Enable Banking (https://enablebanking.com/docs/api/reference/)."""
 
 import json
+import logging
 import time
 from collections.abc import Callable, Mapping
 from datetime import date, datetime, timedelta
@@ -13,7 +14,10 @@ from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
 from backend.enums import AccountType
 from backend.providers.base import Bank, BankAccount, BankError, BankSession
+from backend.services.currency import Entry, in_euros
 from backend.services.ingest import IncomingTransaction
+
+log = logging.getLogger(__name__)
 
 _BASE_URL = "https://api.enablebanking.com"
 _CONSENT_ENDED = {
@@ -94,12 +98,19 @@ class EnableBanking:
         self, uid: str, since: date | None, psu: Mapping[str, str] | None = None
     ) -> list[IncomingTransaction]:
         params = {"date_from": since.isoformat()} if since else {"strategy": "longest"}
-        result = []
+        result: list[Entry] = []
         for _ in range(_MAX_PAGES):
             page = self._call("GET", f"/accounts/{uid}/transactions", params=params, psu=psu)
-            result += [_transaction(t) for t in page["transactions"] if _is_usable(t)]
+            result += [
+                Entry(_transaction(t), t["transaction_amount"]["currency"])
+                for t in page["transactions"]
+                if t["status"] == "BOOK"  # pending ones still change
+            ]
             if not page.get("continuation_key"):
-                return result
+                rows, left_out = in_euros(result)
+                if left_out:
+                    log.warning("%s transactions had no amount in euros", left_out)
+                return rows
             if not page["transactions"]:
                 self._sleep(1)  # an empty page with a key means: not ready yet
             params = {**params, "continuation_key": page["continuation_key"]}
@@ -159,15 +170,17 @@ def _account(data: dict[str, Any]) -> BankAccount:
     )
 
 
-def _is_usable(data: dict[str, Any]) -> bool:
-    """Pending transactions change until booked. The app only works in euro."""
-    return data["status"] == "BOOK" and data["transaction_amount"]["currency"] == "EUR"
-
-
 def _transaction(data: dict[str, Any]) -> IncomingTransaction:
     incoming = data["credit_debit_indicator"] == "CRDT"
     side = "debtor" if incoming else "creditor"
-    amount = abs(_cents(data["transaction_amount"]["amount"]))
+    paid = data["transaction_amount"]
+    # Other currencies can have three decimals; those amounts are only shown, not counted.
+    cents = (
+        _cents(paid["amount"])
+        if paid["currency"] == "EUR"
+        else round(Decimal(paid["amount"]) * 100)
+    )
+    amount = abs(cents)
     lines = [line for line in data.get("remittance_information") or [] if line]
     booked_on = data.get("booking_date") or data.get("value_date") or data.get("transaction_date")
     if not booked_on:

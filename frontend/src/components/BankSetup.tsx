@@ -257,7 +257,7 @@ function List({ items }: { items: string[] }) {
   );
 }
 
-function SiteLink({ href, children }: { href: string; children: string }) {
+export function SiteLink({ href, children }: { href: string; children: string }) {
   const { t } = useTranslation();
   return (
     <a

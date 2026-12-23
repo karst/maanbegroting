@@ -295,7 +295,7 @@
     "unlink": "Ontkoppelen",
     "unlinked": "Ontkoppeld",
     "explain_own_accounts": "Telt niet mee als uitgave of inkomen.",
-    "explain_paypal": "De aankoop bij PayPal telt mee, de afschrijving van je bank niet.",
+    "explain_paypal": "Geld van of naar PayPal telt niet mee. De aankoop zelf telt één keer.",
     "explain_credit_card": "De losse creditcarduitgaven tellen mee, de verrekening niet.",
     "outgoing": "Van deze rekening",
     "incoming": "Naar deze rekening",
@@ -426,7 +426,9 @@
     "removed_other": "{{count}} verwijderd",
     "removed_explain": "De app verwacht deze niet meer. Zet terug wat toch elke maand of elk jaar komt.",
     "put_back": "Terugzetten",
-    "put_back_name": "{{name}} terugzetten"
+    "put_back_name": "{{name}} terugzetten",
+    "via_paypal": "via PayPal",
+    "paypal_total": "Waarvan via PayPal: {{month}} per maand"
   },
   "accounts": {
     "none": "Nog geen rekeningen",
@@ -483,6 +485,17 @@
     "not_in_file": "Staat er niet in",
     "start": "Importeren",
     "bad_line": "Er is niets geïmporteerd, want een regel is niet te lezen ({{detail}})."
+  },
+  "paypal": {
+    "title": "Zie wat er achter je PayPal-afschrijvingen zit",
+    "text": "Je bank toont alleen ‘PayPal’. Koppel PayPal ook, en elke aankoop en elk abonnement krijgt de naam van de winkel. Niets telt dubbel.",
+    "go": "PayPal koppelen",
+    "first": "Bij gratis gebruik toont Enable Banking alleen rekeningen die je daar eerst koppelt. Doe dat dus ook voor PayPal.",
+    "open": "Open API applications bij Enable Banking en zoek Maanbegroting op.",
+    "link": "Koppel daar nog een keer rekeningen, nu met PayPal en persoonlijk gebruik. Je logt in bij PayPal zelf.",
+    "return": "Kom hier terug en tik op de knop hieronder. Je logt nog een keer in bij PayPal, nu voor deze app.",
+    "linked": "Gekoppeld, ga naar PayPal",
+    "missing": "Enable Banking biedt PayPal nu niet aan voor jouw land. Je kunt wel een rekening van het type PayPal toevoegen en een CSV-bestand van PayPal importeren."
   },
   "bank": {
     "title": "Bankkoppeling",

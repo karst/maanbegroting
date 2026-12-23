@@ -36,6 +36,8 @@ def attach_session(session: Session, connection: BankConnection, bank_session: B
         account = session.scalar(
             select(Account).where(or_(same, Account.iban == iban) if iban else same)
         )
+        if account is None and _is_paypal(connection):
+            account = _filled_by_hand(session)
         if account is None:
             account = _new_account(found, iban, connection)
             session.add(account)
@@ -55,7 +57,30 @@ def attach_session(session: Session, connection: BankConnection, bank_session: B
     session.flush()
 
 
+def _is_paypal(connection: BankConnection) -> bool:
+    return "paypal" in connection.bank_name.casefold()
+
+
+def _filled_by_hand(session: Session) -> Account | None:
+    """The PayPal account that so far got its transactions from files. It has no IBAN to
+    recognise it by, so only when there is no doubt."""
+    accounts = session.scalars(
+        select(Account).where(
+            Account.account_type == AccountType.PAYPAL, Account.provider_account_id.is_(None)
+        )
+    ).all()
+    return accounts[0] if len(accounts) == 1 else None
+
+
 def _new_account(found: BankAccount, iban: str | None, connection: BankConnection) -> Account:
+    if _is_paypal(connection):
+        return Account(
+            name=connection.bank_name,  # the details can hold an email address
+            account_type=AccountType.PAYPAL,
+            budget_scope=BudgetScope.SOLO,
+            tracking_mode=TrackingMode.PSD2,
+            iban=iban,
+        )
     is_savings = found.account_type == AccountType.SAVINGS
     return Account(
         name=found.label or connection.bank_name,

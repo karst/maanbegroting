@@ -1,7 +1,7 @@
 import { CornerDownRight, Plus, RefreshCw, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BankSetup } from "../components/BankSetup";
+import { BankSetup, SiteLink, Steps } from "../components/BankSetup";
 import { HomeAssistant } from "../components/HomeAssistant";
 import { OwnPartyAccounts } from "../components/OwnParties";
 import {
@@ -509,6 +509,7 @@ function BankSection() {
   const errorText = useErrorText();
   const bank = useApi<BankStatus>("/bank");
   const [choosing, setChoosing] = useState(false);
+  const [addingPayPal, setAddingPayPal] = useState(false);
   const [removing, setRemoving] = useState<number | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const isReady = bank.data !== undefined;
@@ -576,9 +577,20 @@ function BankSection() {
               );
             })}
             {status.is_configured && status.connections.length > 0 ? (
-              <Button className="justify-self-start" onClick={() => setChoosing(true)}>
-                {t("bank.connect")}
-              </Button>
+              <>
+                {!status.connections.some((c) => isPayPal(c.bank_name)) && (
+                  <article className="rounded-[28px] bg-primary-box p-5 text-on-primary-box">
+                    <h3 className="text-lg">{t("paypal.title")}</h3>
+                    <p className="mt-1 mb-4">{t("paypal.text")}</p>
+                    <Button small onClick={() => setAddingPayPal(true)}>
+                      {t("paypal.go")}
+                    </Button>
+                  </article>
+                )}
+                <Button className="justify-self-start" onClick={() => setChoosing(true)}>
+                  {t("bank.connect")}
+                </Button>
+              </>
             ) : (
               <BankSetup status={status} onConnect={() => setChoosing(true)} />
             )}
@@ -588,7 +600,38 @@ function BankSection() {
       {choosing && (
         <BankPicker busy={connect.isPending} onPick={connect.mutate} onClose={() => setChoosing(false)} />
       )}
+      {addingPayPal && (
+        <PayPalSheet busy={connect.isPending} onPick={connect.mutate} onClose={() => setAddingPayPal(false)} />
+      )}
     </section>
+  );
+}
+
+const isPayPal = (bank: string) => bank.toLowerCase().includes("paypal");
+
+function PayPalSheet(props: { busy: boolean; onPick: (bank: string) => void; onClose: () => void }) {
+  const { t } = useTranslation();
+  const banks = useApi<string[]>("/bank/banks");
+  return (
+    <Sheet title={t("paypal.go")} onClose={props.onClose}>
+      <Loaded query={banks}>
+        {(names) => {
+          const name = names.find(isPayPal);
+          if (!name) return <p className="text-ink-2">{t("paypal.missing")}</p>;
+          return (
+            <div className="grid grid-cols-1 gap-5">
+              <p className="text-ink-2">{t("paypal.first")}</p>
+              <Steps items={["open", "link", "return"].map((key) => t(`paypal.${key}`))} />
+              <SiteLink href="https://enablebanking.com/cp/applications">{t("guide.register.go")}</SiteLink>
+              <Button busy={props.busy} onClick={() => props.onPick(name)}>
+                {t("paypal.linked")}
+              </Button>
+              <p className="text-sm text-ink-3">{t("guide.start.safe")}</p>
+            </div>
+          );
+        }}
+      </Loaded>
+    </Sheet>
   );
 }
 

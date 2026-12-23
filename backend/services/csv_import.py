@@ -2,12 +2,15 @@
 
 import csv
 import io
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
+from backend.enums import AccountType
 from backend.models import Account
 from backend.money import parse_cents
+from backend.services.currency import Entry, in_euros
 from backend.services.ingest import IncomingTransaction
 from backend.services.matcher import account_number
 
@@ -23,11 +26,15 @@ _KNOWN_COLUMNS = {
     "own_account": ["rekening", "account"],
     "status": ["status"],
     "currency": ["valuta", "currency"],
+    "number": ["transactiereferentie", "transaction id"],
+    "parent": ["reference txn id", "referentie transactiereferentie"],
 }
 MAPPABLE = ("date", "amount", "direction", "name", "iban", "description")
 _DATE_FORMATS = ("%Y%m%d", "%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y")
 _OUTGOING, _INCOMING = {"af", "debit", "d"}, {"bij", "credit", "c"}
 _COMPLETED = {"voltooid", "completed"}
+# Money that PayPal only reserves. The purchase itself is a line of its own.
+_RESERVED = re.compile(r"autorisatie|authori[sz]ation|account hold", re.I)
 
 
 class CsvError(ValueError):
@@ -39,7 +46,7 @@ class CsvError(ValueError):
 @dataclass
 class CsvResult:
     rows: list[IncomingTransaction] = field(default_factory=list)
-    ignored: int = 0  # pending, other currency, or another account in the same file
+    ignored: int = 0  # pending, no amount in euros, or another account in the same file
 
 
 def read_csv(data: bytes, account: Account, mapping: Mapping[str, str] | None = None) -> CsvResult:
@@ -58,6 +65,7 @@ def read_csv(data: bytes, account: Account, mapping: Mapping[str, str] | None = 
         raise CsvError("mapping_needed", headers)
 
     result, other_accounts = CsvResult(), 0
+    entries: list[Entry] = []
     for record in reader:
 
         def value(name: str, record=record) -> str:
@@ -69,21 +77,23 @@ def read_csv(data: bytes, account: Account, mapping: Mapping[str, str] | None = 
             other_accounts += 1
             continue
         status, currency = value("status").casefold(), value("currency").upper()
-        if status and status not in _COMPLETED or currency not in ("", "EUR"):
+        reserved = account.account_type == AccountType.PAYPAL and _RESERVED.search(value("type"))
+        if status and status not in _COMPLETED or reserved:
             result.ignored += 1
             continue
         try:
-            result.rows.append(
-                IncomingTransaction(
-                    booked_on=_parse_date(value("date")),
-                    amount_cents=_signed(value("amount"), value("direction")),
-                    counterparty_name=value("name"),
-                    counterparty_iban=value("iban") or None,
-                    description=" ".join(filter(None, (value("type"), value("description")))),
-                )
+            row = IncomingTransaction(
+                booked_on=_parse_date(value("date")),
+                amount_cents=_signed(value("amount"), value("direction")),
+                counterparty_name=value("name"),
+                counterparty_iban=value("iban") or None,
+                description=" ".join(filter(None, (value("type"), value("description")))),
             )
         except ValueError as error:
             raise CsvError(f"line {reader.line_num}: {error}") from None
+        entries.append(Entry(row, currency or "EUR", value("number"), value("parent")))
+    result.rows, foreign = in_euros(entries)
+    result.ignored += foreign
     if other_accounts and not result.rows:
         raise CsvError("other_account")
     result.ignored += other_accounts
