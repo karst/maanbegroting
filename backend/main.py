@@ -39,6 +39,7 @@ from backend.seed import seed_structure
 from backend.seed_demo import seed_demo
 from backend.services.bank_sync import close_consent, sync_due_connections, sync_lock
 from backend.services.matcher import run_matcher
+from backend.services.receipts import read_again
 from backend.services.subscription_detector import run_detector
 
 log = logging.getLogger(__name__)
@@ -69,6 +70,8 @@ def _fill_database(engine: Engine, settings: Settings) -> None:
         # An update may recognise more in the transactions that are already there.
         run_matcher(session)
         run_detector(session)
+        if not settings.enable_llm_doc_parser:
+            read_again(session)
 
 
 def _bank_provider_from_env(settings: Settings) -> EnableBanking | None:
