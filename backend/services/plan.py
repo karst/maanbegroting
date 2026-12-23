@@ -25,6 +25,7 @@ from backend.models import (
     Transaction,
 )
 from backend.services.forecast import active_subscriptions, subscription_categories
+from backend.services.habits import find_habits
 from backend.services.insights import FIXED_GROUPS
 from backend.services.ledger import balance
 from backend.services.outlook import full_months, transactions_in
@@ -89,7 +90,7 @@ def make_plan(session: Session, today: date) -> dict[str, Any]:
     bills = _bills(
         yearly, category_of, this_month, start, pots.get(settings.bills_account_id), is_shared
     )
-    uncategorized = past.average(None)
+    uncategorized = past.habit(None)
     committed = sum(line["cents"] for line in fixed) + bills["monthly_cents"] + uncategorized
     _suggest(jars, income - committed if income else None)
     left = income - committed - sum(jar["cents"] for jar in jars)
@@ -153,24 +154,32 @@ class _Past:
         )
         self._income: list[int] = []
         self._spent: dict[int | None, int] = defaultdict(int)
+        besides: dict[date, list[Transaction]] = {}
         months = full_months(session, this_month)
         self.count = len(months)
         for month in months:
             income = 0
+            besides[month] = []
             for t in transactions_in(session, month):
                 kind = t.category.group.kind if t.category else None
                 if kind == GroupKind.INCOME or (kind is None and t.amount_cents > 0):
                     income += t.amount_cents
                 elif t.subscription_id not in recurring:
                     self._spent[t.category_id] -= t.amount_cents
+                    besides[month].append(t)
             self._income.append(income)
+        self._habits = find_habits(besides)
 
     def income(self) -> int:
         """The middle month, so that one tax refund does not raise every month."""
         return max(_down(median(self._income)), 0) if self._income else 0
 
+    def habit(self, category_id: int | None) -> int:
+        """Usual spending besides recurring costs, without one-offs such as a holiday."""
+        return round(self._habits.of(category_id))
+
     def average(self, category_id: int | None) -> int:
-        """Usual spending besides recurring costs."""
+        """For fixed costs, where a bill that comes now and then has to count too."""
         return max(round(self._spent[category_id] / self.count), 0) if self.count else 0
 
 
@@ -197,9 +206,9 @@ def _fixed_and_jars(
         .order_by(CategoryGroup.sort_order, Category.sort_order, Category.id)
     ):
         costs = recurring.get(category.id, [])
-        average = past.average(category.id)
         spent = [t for t in this_month if t.category_id == category.id]
         is_group_fixed = category.group.key in FIXED_GROUPS
+        average = past.average(category.id) if is_group_fixed else past.habit(category.id)
         if is_group_fixed or (costs and not average and not category.has_budget):
             fixed += [_fixed_line(s, category) for s in costs]
             if is_group_fixed and average >= ROUND_TO_CENTS / 5:

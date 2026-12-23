@@ -136,6 +136,7 @@ export interface Briefing {
   saved_cents: number;
   /** By the plan; only for this month. */
   saving_target_cents: number | null;
+  still_to_save_cents: number | null;
   essentiality: Record<Essentiality, { cents: number; percent: number }>;
   payslip: {
     net_cents: number;
@@ -178,14 +179,23 @@ export interface Details {
     cents: number;
     count: number;
   }[];
+  /** What the habits still cost this month; `items` has the largest one-offs. */
   usual: {
-    is_card: boolean;
-    months: { period: string; cents: number }[];
-    middle_cents: number;
-    days_left: number;
+    months: number;
     days: number;
-    cents: number;
-  }[];
+    days_left: number;
+    card_days_left: number;
+    has_card: boolean;
+    one_offs_monthly_cents: number;
+    habits: {
+      category_id: number | null;
+      key: string | null;
+      custom_name: string | null;
+      monthly_cents: number;
+      cents: number;
+      is_capped: boolean;
+    }[];
+  } | null;
 }
 
 export interface Outlook {
@@ -194,6 +204,8 @@ export interface Outlook {
     expected_income_cents: number;
     expected_charges_cents: number;
     usual_spending_cents: number;
+    /** Below zero when more came back from savings than went there. */
+    saved_cents: number;
     months_used: number;
     result_cents: number;
   } | null;

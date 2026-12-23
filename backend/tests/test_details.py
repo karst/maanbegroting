@@ -91,17 +91,6 @@ def test_what_is_still_expected(session, checking):
     assert [(i["name"], i["date"]) for i in charges["items"]] == [("Rent", date(2026, 6, 28))]
 
 
-def test_usual_spending_shows_the_months_it_comes_from(session, checking):
-    for month, cents in ((3, 30000), (4, 90000), (5, 60000)):
-        tx(session, checking, f"2026-0{month}-01", -cents, "Market")
-    result = details(session, "usual", JUNE, TODAY)
-    (part,) = result["usual"]
-    assert [m["cents"] for m in part["months"]] == [30000, 90000, 60000]
-    assert (part["middle_cents"], part["days_left"], part["days"]) == (60000, 13, 30)
-    end = outlook(session, JUNE, TODAY)["month_end"]
-    assert result["total_cents"] == end["usual_spending_cents"] == 26000
-
-
 def test_savings_list_what_was_moved(session, checking):
     savings = account(session, AccountType.SAVINGS, name="Buffer")
     for day, cents in (("2026-06-02", 20000), ("2026-06-09", -5000)):
@@ -115,6 +104,8 @@ def test_savings_list_what_was_moved(session, checking):
         ("Buffer", 20000),
     ]
     assert result["total_cents"] == briefing(session, JUNE, TODAY)["saved_cents"] == 15000
+    assert details(session, "saved", JUNE, TODAY, BudgetScope.SHARED)["items"] == []
+    assert briefing(session, JUNE, TODAY, BudgetScope.SHARED)["saved_cents"] == 0
 
 
 # --- By the week ---

@@ -37,6 +37,7 @@ def test_the_month_end_adds_predictions_and_usual_spending(seeded, acc):
         "expected_charges_cents": 1000,
         # €300 a month, so €100 for the last ten days. The subscription is not in it twice.
         "usual_spending_cents": 10000,
+        "saved_cents": 0,
         "months_used": 3,
         "result_cents": 200000 - 18000 - 1000 - 10000,
     }

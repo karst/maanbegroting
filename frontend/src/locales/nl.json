@@ -224,7 +224,7 @@
     "received": "Ontvangen deze maand",
     "expected": "{{name}}, verwacht {{date}}",
     "rest_of_budget": "Rest van je begrote inkomen",
-    "end_left": "Met je gebruikelijke uitgaven houd je deze maand {{amount}} over",
+    "end_left": "Na vaste lasten en je gewoontes is {{amount}} over om vrij uit te geven",
     "end_short": "Met je gebruikelijke uitgaven kom je deze maand {{amount}} tekort",
     "saved": "Naar sparen verplaatst",
     "from_savings": "Van spaargeld gehaald",
@@ -378,13 +378,13 @@
     "as_table": "Bekijk als tabel",
     "month": "Maand",
     "saved_of": "{{actual}} gespaard van {{budget}}",
-    "end_surplus": "Verwacht over deze maand",
+    "end_surplus": "Over om vrij uit te geven deze maand",
     "end_deficit": "Verwacht tekort deze maand",
     "income_so_far": "Tot nu toe ontvangen",
     "income_expected": "Inkomsten nog verwacht",
     "spending_so_far": "Tot nu toe uitgegeven",
     "charges_expected": "Vaste kosten nog verwacht",
-    "usual_spending": "Gebruikelijke uitgaven tot het eind van de maand",
+    "usual_spending": "Je gewoontes tot het eind van de maand",
     "usual_unknown": "Er is nog geen volledige maand om je gebruikelijke uitgaven op te baseren. Ze zijn dus niet meegerekend.",
     "still_expected": "{{amount}} nog verwacht",
     "together": "{{first}} t/m {{last}} samen",
@@ -396,7 +396,7 @@
     "incomplete": "Je bankgeschiedenis begint op {{date}}, dus deze maand is niet compleet.",
     "missing_statement_one": "Voor deze maand ontbreekt een creditcardafschrift. Tot je het toevoegt, telt de afschrijving in de maand waarin die is betaald.",
     "missing_statement_other": "Voor deze maand ontbreken {{count}} creditcardafschriften. Tot je ze toevoegt, tellen de afschrijvingen in de maand waarin die zijn betaald.",
-    "end_surplus_week": "Verwacht over per week",
+    "end_surplus_week": "Over om vrij uit te geven per week",
     "end_deficit_week": "Verwacht tekort per week",
     "surplus_week": "Over per week",
     "deficit_week": "Tekort per week",
@@ -407,7 +407,8 @@
     "spent_this_week": "Deze week {{amount}}",
     "week_left": "nog {{amount}} tot en met zondag",
     "week_over": "{{amount}} te veel",
-    "week_explain": "Dit is de maand × 12 ÷ 52. Loon dat elke week of om de paar weken komt en weekbudgetten zijn precies."
+    "week_explain": "Dit is de maand × 12 ÷ 52. Loon dat elke week of om de paar weken komt en weekbudgetten zijn precies.",
+    "to_save": "Je plan wil hiervan {{amount}} opzijzetten."
   },
   "subscriptions": {
     "total": "Samen {{month}} per maand, {{year}} per jaar",
@@ -985,21 +986,24 @@
     "in_month": "In {{month}}. Dat is {{amount}} per week.",
     "by_category": "Per categorie",
     "by_category_week": "Per categorie, per week",
-    "usual_category": "Waar het meestal heen gaat, per maand",
-    "usual_category_week": "Waar het meestal heen gaat, per week",
     "payments_one": "1 betaling",
     "payments_other": "{{count}} betalingen",
     "largest": "Grootste betalingen",
     "change_expected": "Weghalen of aanpassen bij Transacties",
-    "usual_bank": "Van je bankrekeningen",
-    "usual_card": "Op je creditcard",
-    "usual_sum": "De middelste maand is {{middle}}. Van de {{days}} dagen komen er nog {{left}}, dus dat maakt {{amount}}.",
     "explain": {
       "income_expected": "Dit komt regelmatig terug, dus de app verwacht het nog voor het einde van de maand.",
       "charges_expected": "Deze komen regelmatig terug en zijn deze maand nog niet afgeschreven.",
-      "usual": "Alles naast vaste lasten, zoals boodschappen. De app neemt de middelste van je laatste volle maanden, dus één dure maand verandert dit niet.",
-      "saved": "Wat naar je spaarrekeningen ging, min wat terugkwam."
+      "usual": "Waar je in de meeste maanden aan uitgeeft, zoals boodschappen. Per categorie telt de middelste maand, zonder betalingen die daar veel groter zijn dan normaal.",
+      "saved": "Wat naar je spaarrekeningen ging, min wat terugkwam. Geld dat je van je spaarrekening haalt kun je uitgeven, dus het telt mee in wat er over is."
     },
-    "in_month_week": "Per week, in {{month}}. De hele maand is {{amount}}."
+    "in_month_week": "Per week, in {{month}}. De hele maand is {{amount}}.",
+    "habit_usual": "Meestal {{amount}} per maand",
+    "habit_usual_week": "Meestal {{amount}} per week",
+    "habit_jar": "meer zit er niet in het potje",
+    "habit_left": "komt nog",
+    "days_left": "Van de {{days}} dagen komen er nog {{left}}.",
+    "card_days_left": "Wat je met je creditcard uitgaf is van {{left}} dagen nog niet bekend.",
+    "one_offs": "Niet meegeteld: eenmalig",
+    "one_offs_explain": "Zoals vakanties en grote aankopen, samen zo'n {{amount}} per maand. Die tellen niet als gewoonte. De grootste:"
   }
 }

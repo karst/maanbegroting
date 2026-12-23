@@ -59,6 +59,7 @@ function FromServer({
   scope: "shared" | "solo" | null;
 }) {
   const { t } = useTranslation();
+  const money = useMoney();
   const details = useApi<Details>(`/briefing/details${query({ period, part, scope })}`);
   const isExpected = part === "income_expected" || part === "charges_expected";
   const isSpending = !isExpected && part !== "saved" && part !== "usual";
@@ -67,8 +68,16 @@ function FromServer({
       {(data) => (
         <div className="grid grid-cols-1 gap-6">
           {!isSpending && <p className="text-ink-2">{t(`number.explain.${part}`)}</p>}
-          {part === "usual" && <Usual parts={data.usual} />}
-          <Categories lines={data.categories} period={part === "usual" ? null : period} />
+          {part === "usual" && data.usual && <Usual usual={data.usual} />}
+          <Categories lines={data.categories} period={period} />
+          {part === "usual" && data.usual && data.items.length > 0 && (
+            <div>
+              <h3 className="mb-1 text-lg">{t("number.one_offs")}</h3>
+              <p className="text-ink-2">
+                {t("number.one_offs_explain", { amount: money(data.usual.one_offs_monthly_cents) })}
+              </p>
+            </div>
+          )}
           <Items
             items={data.items}
             isExpected={isExpected}
@@ -90,32 +99,28 @@ function FromServer({
 
 const ROW = "flex min-h-14 items-center justify-between gap-4 bg-surface-3! px-4 py-2.5";
 
-function Categories({ lines, period }: { lines: Details["categories"]; period: string | null }) {
+function Categories({ lines, period }: { lines: Details["categories"]; period: string }) {
   const { t } = useTranslation();
   const nameOf = useCategoryName();
   const { rate, context } = usePer();
   if (!lines.length) return null;
   return (
     <section>
-      <h3 className="mb-2 text-lg">
-        {t(period ? "number.by_category" : "number.usual_category", { context })}
-      </h3>
+      <h3 className="mb-2 text-lg">{t("number.by_category", { context })}</h3>
       <ul className="stack">
         {lines.map((line) => {
           const name = (
             <span className="min-w-0">
               <span className="block truncate">{nameOf(line.key, line.custom_name)}</span>
-              {period && (
-                <span className="block text-sm text-ink-3">
-                  {t("number.payments", { count: line.count })}
-                </span>
-              )}
+              <span className="block text-sm text-ink-3">
+                {t("number.payments", { count: line.count })}
+              </span>
             </span>
           );
           const amount = <Amount cents={rate(line.cents)} />;
           return (
             <li key={line.category_id ?? 0} className="bg-transparent!">
-              {period && line.category_id ? (
+              {line.category_id ? (
                 <Link
                   to={`/transactions${query({ period, category: line.category_id })}`}
                   className={`${ROW} rounded-[inherit] hover:bg-line!`}
@@ -168,46 +173,37 @@ function Items(props: { items: Details["items"]; isExpected: boolean; title: str
   );
 }
 
-function Usual({ parts }: { parts: Details["usual"] }) {
-  const { t, i18n } = useTranslation();
+/** The habits with what they still cost, and what was left out of them. */
+function Usual({ usual }: { usual: NonNullable<Details["usual"]> }) {
+  const { t } = useTranslation();
   const money = useMoney();
-  return parts.map((part) => {
-    const highest = Math.max(...part.months.map((m) => m.cents), 1);
-    return (
-      <section key={String(part.is_card)}>
-        {parts.length > 1 && (
-          <h3 className="mb-2 text-lg">
-            {t(part.is_card ? "number.usual_card" : "number.usual_bank")}
-          </h3>
-        )}
-        <ul className="grid grid-cols-1 gap-2.5">
-          {part.months.map((m) => (
-            <li
-              key={m.period}
-              className="grid grid-cols-[3.5rem_1fr_auto] items-center gap-3 text-sm"
-            >
-              <span className="text-ink-2 first-letter:uppercase">
-                {formatPeriod(m.period, i18n.language, true)}
+  const nameOf = useCategoryName();
+  const { rate, context } = usePer();
+  return (
+    <section>
+      <ul className="stack">
+        {usual.habits.map((h) => (
+          <li key={h.category_id ?? 0} className={ROW}>
+            <span className="min-w-0">
+              <span className="block truncate">{nameOf(h.key, h.custom_name)}</span>
+              <span className="block text-sm text-ink-3">
+                {t("number.habit_usual", { amount: money(rate(h.monthly_cents)), context })}
+                {h.is_capped && `, ${t("number.habit_jar")}`}
               </span>
-              <span className="h-3 rounded-full bg-surface-3" aria-hidden>
-                <span
-                  style={{ width: `${(m.cents / highest) * 100}%` }}
-                  className="block h-full rounded-full bg-spend"
-                />
-              </span>
-              <Amount cents={m.cents} />
-            </li>
-          ))}
-        </ul>
-        <p className="mt-3">
-          {t("number.usual_sum", {
-            middle: money(part.middle_cents),
-            left: part.days_left,
-            days: part.days,
-            amount: money(part.cents),
-          })}
-        </p>
-      </section>
-    );
-  });
+            </span>
+            <span className="shrink-0 text-right">
+              <Amount cents={h.cents} />
+              <span className="block text-sm text-ink-3">{t("number.habit_left")}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-sm text-ink-2">
+        {t("number.days_left", { left: usual.days_left, days: usual.days })}
+        {usual.has_card &&
+          usual.card_days_left > usual.days_left &&
+          ` ${t("number.card_days_left", { left: usual.card_days_left })}`}
+      </p>
+    </section>
+  );
 }

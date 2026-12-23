@@ -104,18 +104,30 @@ def _kinds(session: Session) -> dict[int, GroupKind]:
     return {category_id: kind for category_id, kind in rows}
 
 
-def _saved(session: Session, start: date, end: date) -> int:
-    """Net amount moved from other own accounts to savings accounts."""
-    moved = session.scalars(
-        select(Transaction.amount_cents)
+def saved_moves(
+    session: Session, start: date, end: date, accounts: Iterable[int] | None = None
+) -> list[tuple[Transaction, str]]:
+    """Money moved from other own accounts to savings accounts and back, latest first, with
+    the name of the savings account."""
+    query = (
+        select(Transaction, Account.name)
         .join(Account, Account.id == Transaction.transfer_account_id)
         .where(
             Transaction.booked_on.between(start, end),
             Transaction.is_internal_transfer.is_(True),
             Account.account_type == AccountType.SAVINGS,
         )
+        .order_by(Transaction.booked_on.desc(), Transaction.id.desc())
     )
-    return -sum(moved)
+    if accounts is not None:
+        query = query.where(Transaction.account_id.in_(accounts))
+    return [(t, name) for t, name in session.execute(query)]
+
+
+def saved_between(
+    session: Session, start: date, end: date, accounts: Iterable[int] | None = None
+) -> int:
+    return -sum(t.amount_cents for t, _ in saved_moves(session, start, end, accounts))
 
 
 def _percent(part: int, whole: int) -> float:
@@ -165,6 +177,7 @@ def briefing(
         )
 
     result = totals.income - totals.expense
+    own = scope and list(session.scalars(select(Account.id).where(Account.budget_scope == scope)))
     return {
         "period": period,
         "groups": groups,
@@ -175,7 +188,7 @@ def briefing(
             "result_cents": result,
             "result_percent": _percent(result, totals.income) if totals.income > 0 else None,
         },
-        "saved_cents": _saved(session, start, end),
+        "saved_cents": saved_between(session, start, end, own),
         "essentiality": {
             level.value: {
                 "cents": totals.by_essentiality[level],
@@ -228,6 +241,12 @@ def _payslip_check(session: Session, period: str) -> dict[str, int] | None:
 # --- Safe to spend ----------------------------------------------------------
 
 
+def left_to_save(set_aside: int, back: int, saved: int) -> int:
+    """Negative while money for a bill still has to come back. Anything else taken from
+    savings was meant to be spent, so it does not have to be saved again this month."""
+    return max(set_aside - back - max(saved, -back), -back)
+
+
 def safe_to_spend(
     session: Session, today: date, saving: tuple[int, int] | None = None
 ) -> dict[str, Any]:
@@ -270,9 +289,8 @@ def safe_to_spend(
     upcoming += sum(expected.values())
 
     set_aside, back = saving or (_budget_total(session, GroupKind.SAVING), 0)
-    saved = _saved(session, start, end)
-    # Negative while money for a bill still has to come back.
-    still_to_save = max(set_aside - back - saved, -back)
+    saved = saved_between(session, start, end)
+    still_to_save = left_to_save(set_aside, back, saved)
     free = income - totals.expense - upcoming - saved - still_to_save
     days_left = (end - today).days + 1
     return {

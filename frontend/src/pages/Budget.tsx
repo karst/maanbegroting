@@ -160,6 +160,7 @@ function Summary({
   const result = end ? end.result_cents : net.result_cents;
   const surplus = result >= 0;
   const thisWeek = isWeek ? report.week.this_week : null;
+  const toSave = report.still_to_save_cents ?? 0;
 
   const labels: Record<string, string> = {
     received: t(end ? "budget.income_so_far" : "budget.income"),
@@ -167,7 +168,7 @@ function Summary({
     spent: t(end ? "budget.spending_so_far" : "budget.spending"),
     charges_expected: t("budget.charges_expected"),
     usual: t("budget.usual_spending"),
-    saved: t("budget.saved"),
+    saved: t(end && report.saved_cents < 0 ? "safe.from_savings" : "budget.saved"),
   };
   const amounts = (r: Briefing): Record<string, number> => ({
     received: r.net.income_cents,
@@ -212,13 +213,16 @@ function Summary({
             {t("budget.of_income", { percent: percent(Math.abs(net.result_percent)) })}
           </p>
         )}
+        {end && result > 0 && toSave > 0 && (
+          <p className="mt-2 text-ink-2">{t("budget.to_save", { amount: money(toSave) })}</p>
+        )}
         <ul className="mt-4 grid grid-cols-1">
           {row("received")}
           {end && row("income_expected")}
           {row("spent", end ? -1 : 1)}
           {end && row("charges_expected", -1)}
           {end && end.months_used > 0 && row("usual", -1)}
-          {report.saved_cents !== 0 && row("saved")}
+          {report.saved_cents !== 0 && row("saved", end ? -1 : 1)}
         </ul>
         {payslip && !isWeek && (
           <dl className="mt-2 grid grid-cols-1 gap-1.5">

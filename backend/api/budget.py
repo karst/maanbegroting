@@ -314,6 +314,9 @@ def get_briefing(
         "outlook": outlook(db, period, today, scope),
         "week": in_weeks(db, period, today, scope),
         "saving_target_cents": saving[0] - saving[1] if saving else None,
+        "still_to_save_cents": (
+            insights.left_to_save(*saving, report["saved_cents"]) if saving else None
+        ),
     }
 
 

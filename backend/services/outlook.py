@@ -13,10 +13,12 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.enums import AccountType, BudgetScope, GroupKind
+from backend.enums import BudgetScope, GroupKind
 from backend.models import Account, Transaction
 from backend.services.credit_card import card_month, is_settlement, seen_until
 from backend.services.forecast import Prediction, predictions
+from backend.services.habits import Habit, Habits, find_habits
+from backend.services.insights import saved_between
 from backend.services.matcher import BANK_TYPES, party_key
 from backend.services.subscription_detector import add_months, normalize_counterparty
 
@@ -134,82 +136,86 @@ def _month_end(
     session: Session,
     accounts: dict[int, Account],
     today: date,
-    coming: list,
+    coming: list[Prediction],
     history: dict[date, list[Transaction]],
 ) -> dict[str, int]:
-    so_far = sum(t.amount_cents for t in _transactions(session, accounts, today.replace(day=1)))
+    start = today.replace(day=1)
+    this_month = _transactions(session, accounts, start)
     income = sum(p.amount_cents for p in coming if p.kind == "income")
     charges = -sum(p.amount_cents for p in coming if p.kind == "charge")
-    usual = _usual_spending(session, accounts, today, history)
+    usual = usual_rest(session, accounts, today, coming, history).cents
+    # What was put away cannot be spent any more, and what came back can.
+    saved = saved_between(session, start, _end(start), accounts)
+    so_far = sum(t.amount_cents for t in this_month)
     return {
         "expected_income_cents": income,
         "expected_charges_cents": charges,
         "usual_spending_cents": usual,
+        "saved_cents": saved,
         "months_used": len(history),
-        "result_cents": so_far + income - charges - usual,
+        "result_cents": so_far + income - charges - usual - saved,
     }
 
 
-def _usual_spending(
-    session: Session,
-    accounts: dict[int, Account],
-    today: date,
-    history: dict[date, list[Transaction]],
-) -> int:
-    return round(sum(p.cents for p in usual_parts(session, accounts, today, history)))
+@dataclass(frozen=True)
+class RestOfHabit:
+    habit: Habit
+    cents: int  # still to come this month
+    is_capped: bool  # by what is left in the jar
 
 
 @dataclass(frozen=True)
-class UsualPart:
-    is_card: bool
-    by_month: dict[date, list[Transaction]]  # what counts as usual spending
-    middle_cents: float
-    days_left: int
+class UsualRest:
+    lines: list[RestOfHabit]
+    habits: Habits
     days: int
+    bank_days_left: int
+    card_days_left: int
 
     @property
-    def cents(self) -> float:
-        return self.middle_cents * self.days_left / self.days
+    def cents(self) -> int:
+        return sum(line.cents for line in self.lines)
 
 
-def usual_parts(
+def usual_rest(
     session: Session,
     accounts: dict[int, Account],
     today: date,
+    coming: list[Prediction],
     history: dict[date, list[Transaction]],
-) -> list[UsualPart]:
-    """What the rest of the month costs besides the predicted charges, such as groceries.
-    A credit card is known up to an earlier day than the bank, so it stands apart.
-
-    The middle month counts, so one big purchase does not come back every month."""
-    if not history:
-        return []
+) -> UsualRest:
+    """What the habits will still cost this month, besides the predicted charges. A credit
+    card is known up to an earlier day than the bank, so more of it is still to come."""
     start = today.replace(day=1)
     end = _end(start)
     known = seen_until(session)
-    parts = []
-    for is_card in (False, True):
-        ids = {
-            a.id
-            for a in accounts.values()
-            if (a.account_type == AccountType.CREDIT_CARD) == is_card
+    last_known = max((known[i] for i in accounts if i in known), default=today)
+    card_from = min(max(last_known, start - timedelta(days=1)), today)
+    bank_left, card_left = (end - today).days, (end - card_from).days
+    habits = find_habits(
+        {
+            month: [t for t in found if t.subscription_id is None and not is_settlement(t)]
+            for month, found in history.items()
         }
-        by_month = {
-            month: [
-                t
-                for t in transactions
-                if t.account_id in ids
-                and t.amount_cents < 0
-                and t.subscription_id is None
-                and not is_settlement(t)
-            ]
-            for month, transactions in history.items()
-        }
-        middle = median(-sum(t.amount_cents for t in found) for found in by_month.values())
-        last_known = max((known[i] for i in ids if i in known), default=today)
-        unknown_from = min(max(last_known, start - timedelta(days=1)), today)
-        parts.append(UsualPart(is_card, by_month, middle, (end - unknown_from).days, end.day))
-    return parts
+    )
+    used: dict[int, int] = defaultdict(int)
+    for t in _transactions(session, accounts, start):
+        if t.category_id is not None:
+            used[t.category_id] -= t.amount_cents
+    for p in coming:
+        if p.category_id is not None and p.kind == "charge":
+            used[p.category_id] -= p.amount_cents
+
+    lines = []
+    for habit in habits.habits:
+        days = habit.card_share * card_left + (1 - habit.card_share) * bank_left
+        cents, is_capped = round(habit.cents * days / end.day), False
+        category = habit.category
+        if category and category.has_budget:
+            left = max(category.monthly_budget_cents - used[category.id], 0)
+            cents, is_capped = min(cents, left), left < cents
+        lines.append(RestOfHabit(habit, cents, is_capped))
+    return UsualRest(lines, habits, end.day, bank_left, card_left)
 
 
 def usual_history(

@@ -29,6 +29,7 @@ export function byWeek(report: Briefing): Briefing {
   });
   const charges = toWeek(end?.expected_charges_cents ?? 0);
   const usual = toWeek(end?.usual_spending_cents ?? 0);
+  const saved = toWeek(end?.saved_cents ?? 0);
   return {
     ...report,
     groups,
@@ -41,6 +42,7 @@ export function byWeek(report: Briefing): Briefing {
     saved_cents: toWeek(report.saved_cents),
     saving_target_cents:
       report.saving_target_cents === null ? null : toWeek(report.saving_target_cents),
+    still_to_save_cents: toWeek(report.still_to_save_cents ?? 0),
     essentiality: Object.fromEntries(
       Object.entries(report.essentiality).map(([level, part]) => [
         level,
@@ -54,7 +56,9 @@ export function byWeek(report: Briefing): Briefing {
         expected_income_cents: week.expected_income_cents,
         expected_charges_cents: charges,
         usual_spending_cents: usual,
-        result_cents: week.income_cents + week.expected_income_cents - expense - charges - usual,
+        saved_cents: saved,
+        result_cents:
+          week.income_cents + week.expected_income_cents - expense - charges - usual - saved,
       },
       expected_by_category: Object.fromEntries(
         Object.entries(outlook.expected_by_category).map(([id, cents]) => [id, toWeek(cents)]),

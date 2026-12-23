@@ -224,7 +224,7 @@
     "received": "Received this month",
     "expected": "{{name}}, expected {{date}}",
     "rest_of_budget": "Rest of your budgeted income",
-    "end_left": "With your usual spending you end this month with {{amount}} left",
+    "end_left": "After fixed costs and your habits, {{amount}} is left to spend on the side",
     "end_short": "With your usual spending you end this month {{amount}} short",
     "saved": "Moved to savings",
     "from_savings": "Taken from savings",
@@ -378,13 +378,13 @@
     "as_table": "View as table",
     "month": "Month",
     "saved_of": "{{actual}} saved of {{budget}}",
-    "end_surplus": "Expected to be left this month",
+    "end_surplus": "Left to spend on the side this month",
     "end_deficit": "Expected to be short this month",
     "income_so_far": "Received so far",
     "income_expected": "Income still expected",
     "spending_so_far": "Spent so far",
     "charges_expected": "Fixed costs still expected",
-    "usual_spending": "Usual spending until the month ends",
+    "usual_spending": "Your habits until the month ends",
     "usual_unknown": "There is no full month yet to base your usual spending on, so it is not included.",
     "still_expected": "{{amount}} still expected",
     "together": "{{first}} to {{last}} together",
@@ -396,7 +396,7 @@
     "incomplete": "Your bank history starts on {{date}}, so this month is not complete.",
     "missing_statement_one": "A credit card statement is missing for this month. Until you add it, the card's charge counts in the month it was paid.",
     "missing_statement_other": "{{count}} credit card statements are missing for this month. Until you add them, the card's charges count in the month they were paid.",
-    "end_surplus_week": "Expected to be left a week",
+    "end_surplus_week": "Left to spend on the side a week",
     "end_deficit_week": "Expected to be short a week",
     "surplus_week": "Left a week",
     "deficit_week": "Short a week",
@@ -407,7 +407,8 @@
     "spent_this_week": "This week {{amount}}",
     "week_left": "{{amount}} left until Sunday",
     "week_over": "{{amount}} too much",
-    "week_explain": "This is the month × 12 ÷ 52. Wages that come every week or every few weeks and weekly budgets are exact."
+    "week_explain": "This is the month × 12 ÷ 52. Wages that come every week or every few weeks and weekly budgets are exact.",
+    "to_save": "Your plan wants to put {{amount}} of this in savings."
   },
   "subscriptions": {
     "total": "Together {{month}} a month, {{year}} a year",
@@ -985,21 +986,24 @@
     "in_month": "In {{month}}. That is {{amount}} a week.",
     "by_category": "By category",
     "by_category_week": "By category, a week",
-    "usual_category": "What it usually goes to, a month",
-    "usual_category_week": "What it usually goes to, a week",
     "payments_one": "1 payment",
     "payments_other": "{{count}} payments",
     "largest": "Largest payments",
     "change_expected": "Remove or change these under Transactions",
-    "usual_bank": "From your bank accounts",
-    "usual_card": "On your credit card",
-    "usual_sum": "The middle month is {{middle}}. {{left}} of the {{days}} days are still to come, so that makes {{amount}}.",
     "explain": {
       "income_expected": "This comes back regularly, so the app expects it again before the month ends.",
       "charges_expected": "These come back regularly and have not been charged yet this month.",
-      "usual": "Everything besides fixed costs, such as groceries. The app takes the middle one of your last full months, so one expensive month does not change it.",
-      "saved": "What went to your savings accounts, minus what came back."
+      "usual": "What you spend on in most months, such as groceries. Per category the middle month counts, without payments that are far larger than usual there.",
+      "saved": "What went to your savings accounts, minus what came back. Money you take from savings can be spent, so it counts in what is left."
     },
-    "in_month_week": "A week, in {{month}}. The whole month is {{amount}}."
+    "in_month_week": "A week, in {{month}}. The whole month is {{amount}}.",
+    "habit_usual": "Usually {{amount}} a month",
+    "habit_usual_week": "Usually {{amount}} a week",
+    "habit_jar": "no more left in the jar",
+    "habit_left": "still to come",
+    "days_left": "{{left}} of the {{days}} days are still to come.",
+    "card_days_left": "What you spent on your credit card is not known yet for {{left}} days.",
+    "one_offs": "Left out: one-offs",
+    "one_offs_explain": "Things like holidays and large purchases, together about {{amount}} a month. They do not count as habits. The largest:"
   }
 }

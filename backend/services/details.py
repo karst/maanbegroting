@@ -9,12 +9,12 @@ from typing import Any, Literal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.enums import AccountType, BudgetScope, Cadence, Essentiality, GroupKind
+from backend.enums import BudgetScope, Cadence, Essentiality, GroupKind
 from backend.models import Account, Category, CategoryGroup, Transaction
 from backend.services.forecast import Prediction, active_subscriptions
 from backend.services.income import weeks_between_paydays
-from backend.services.insights import month_range, transactions_between
-from backend.services.outlook import accounts_in, still_coming, usual_history, usual_parts
+from backend.services.insights import month_range, saved_moves, transactions_between
+from backend.services.outlook import accounts_in, still_coming, usual_history, usual_rest
 from backend.services.subscription_detector import normalize_counterparty
 from backend.services.weeks import left_this_week
 
@@ -30,19 +30,20 @@ Part = Literal[
     "unknown",
 ]
 LARGEST = 5
+MOST_ONE_OFFS = 8
 
 
 def details(
     session: Session, part: Part, period: str, today: date, scope: BudgetScope | None = None
 ) -> dict[str, Any]:
-    result: dict[str, Any] = {"total_cents": 0, "items": [], "categories": [], "usual": []}
+    result: dict[str, Any] = {"total_cents": 0, "items": [], "categories": [], "usual": None}
     start, end = month_range(period)
     if part in ("income_expected", "charges_expected", "usual"):
         if start != today.replace(day=1):
             return result  # only this month still has something to come
         accounts = accounts_in(session, scope)
         if part == "usual":
-            return result | _usual(session, accounts, today)
+            return result | _usual(session, accounts, today, scope)
         kind = "income" if part == "income_expected" else "charge"
         coming = [p for p in still_coming(session, accounts, today, scope) if p.kind == kind]
         return result | {
@@ -50,7 +51,7 @@ def details(
             "items": [_expected(p) for p in coming],
         }
     if part == "saved":
-        return result | _saved(session, start, end)
+        return result | _saved(session, start, end, scope)
 
     spending = _spending(session, start, end, scope)
     if part != "spent":
@@ -74,7 +75,7 @@ def _spending(
     return [t for t in transactions_between(session, start, end, scope) if not _is_income(t)]
 
 
-def _by_category(transactions: Iterable[Transaction], months: int = 1) -> list[dict[str, Any]]:
+def _by_category(transactions: Iterable[Transaction]) -> list[dict[str, Any]]:
     found: dict[int | None, list[Transaction]] = defaultdict(list)
     for t in transactions:
         found[t.category_id].append(t)
@@ -83,7 +84,7 @@ def _by_category(transactions: Iterable[Transaction], months: int = 1) -> list[d
             "category_id": category_id,
             "key": rows[0].category.key if rows[0].category else None,
             "custom_name": rows[0].category.custom_name if rows[0].category else None,
-            "cents": round(-sum(t.amount_cents for t in rows) / months),
+            "cents": -sum(t.amount_cents for t in rows),
             "count": len(rows),
         }
         for category_id, rows in found.items()
@@ -111,42 +112,43 @@ def _expected(p: Prediction) -> dict[str, Any]:
     }
 
 
-def _saved(session: Session, start: date, end: date) -> dict[str, Any]:
-    moved = session.execute(
-        select(Transaction, Account.name)
-        .join(Account, Account.id == Transaction.transfer_account_id)
-        .where(
-            Transaction.booked_on.between(start, end),
-            Transaction.is_internal_transfer.is_(True),
-            Account.account_type == AccountType.SAVINGS,
-        )
-        .order_by(Transaction.booked_on.desc(), Transaction.id.desc())
-    ).all()
-    items = [_paid(t) | {"name": name} for t, name in moved]
+def _saved(session: Session, start: date, end: date, scope: BudgetScope | None) -> dict[str, Any]:
+    moves = saved_moves(session, start, end, accounts_in(session, scope))
+    items = [_paid(t) | {"name": name} for t, name in moves]
     return {"total_cents": sum(i["amount_cents"] for i in items), "items": items}
 
 
-def _usual(session: Session, accounts: dict[int, Account], today: date) -> dict[str, Any]:
+def _usual(
+    session: Session, accounts: dict[int, Account], today: date, scope: BudgetScope | None
+) -> dict[str, Any]:
     history = usual_history(session, accounts, today.replace(day=1))
-    parts = [p for p in usual_parts(session, accounts, today, history) if any(p.by_month.values())]
-    rows = [t for p in parts for found in p.by_month.values() for t in found]
+    coming = still_coming(session, accounts, today, scope)
+    rest = usual_rest(session, accounts, today, coming, history)
+    one_offs = rest.habits.one_offs
     return {
-        "total_cents": round(sum(p.cents for p in parts)),
-        "usual": [
-            {
-                "is_card": p.is_card,
-                "months": [
-                    {"period": f"{month:%Y-%m}", "cents": -sum(t.amount_cents for t in found)}
-                    for month, found in sorted(p.by_month.items())
-                ],
-                "middle_cents": round(p.middle_cents),
-                "days_left": p.days_left,
-                "days": p.days,
-                "cents": round(p.cents),
-            }
-            for p in parts
-        ],
-        "categories": _by_category(rows, max(len(history), 1)),
+        "total_cents": rest.cents,
+        "items": [_paid(t) for t in one_offs[:MOST_ONE_OFFS]],
+        "usual": {
+            "months": len(history),
+            "days": rest.days,
+            "days_left": rest.bank_days_left,
+            "card_days_left": rest.card_days_left,
+            "has_card": any(line.habit.card_share > 0 for line in rest.lines),
+            "one_offs_monthly_cents": round(
+                -sum(t.amount_cents for t in one_offs) / max(len(history), 1)
+            ),
+            "habits": [
+                {
+                    "category_id": line.habit.category_id,
+                    "key": line.habit.category.key if line.habit.category else None,
+                    "custom_name": line.habit.category.custom_name if line.habit.category else None,
+                    "monthly_cents": round(line.habit.cents),
+                    "cents": line.cents,
+                    "is_capped": line.is_capped,
+                }
+                for line in rest.lines
+            ],
+        },
     }
 
 
