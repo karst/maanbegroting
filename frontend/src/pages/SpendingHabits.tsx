@@ -20,6 +20,7 @@ import { api } from "../lib/api";
 import { formatDay, formatPeriod } from "../lib/dates";
 import { useAccounts, useApi, useCategoryName, useMoney, useSave } from "../lib/hooks";
 import { toWeek, wholeEuro } from "../lib/money";
+import { PerSwitch, usePer } from "../lib/per";
 import type { Goal, Jar, Move, Plan } from "../lib/types";
 import { SubscriptionSheet } from "./Subscriptions";
 
@@ -68,6 +69,7 @@ export function SpendingHabits() {
 function Overview({ plan, onIncome }: { plan: Plan; onIncome: () => void }) {
   const { t } = useTranslation();
   const money = useMoney();
+  const { rate, context } = usePer();
   const short = plan.left_cents < 0;
   const saving = plan.set_aside_cents - plan.bills.monthly_cents;
   const parts = [
@@ -82,22 +84,27 @@ function Overview({ plan, onIncome }: { plan: Plan; onIncome: () => void }) {
   ];
   return (
     <section className="rounded-[36px] bg-surface-1 p-5 md:p-8">
-      <h2 className="text-lg text-ink-2">{t(short ? "habits.short" : "habits.left")}</h2>
+      <div className="mb-5">
+        <PerSwitch />
+      </div>
+      <h2 className="text-lg text-ink-2">
+        {t(short ? "habits.short" : "habits.left", { context })}
+      </h2>
       <p
         className={`amount-hero mt-2 text-[clamp(2.25rem,10vw,3.5rem)] ${short ? "text-bad" : "text-good"}`}
       >
-        {money(Math.abs(plan.left_cents))}
+        {money(Math.abs(rate(plan.left_cents)))}
       </p>
       <p className="mt-2 text-ink-2">{t(short ? "habits.short_hint" : "habits.left_hint")}</p>
       <div className="mt-6 flex items-center justify-between gap-3">
         <span>
-          {t("habits.income")}
+          {t("habits.income", { context })}
           <span className="block text-sm text-ink-3">
             {t(plan.income.is_own ? "habits.income_own" : "habits.income_usual")}
           </span>
         </span>
         <span className="flex items-center gap-1">
-          <Amount cents={plan.income.cents} className="font-semibold" />
+          <Amount cents={rate(plan.income.cents)} className="font-semibold" />
           <IconButton label={t("habits.change_income")} onClick={onIncome}>
             <Pencil size={18} />
           </IconButton>
@@ -119,7 +126,7 @@ function Overview({ plan, onIncome }: { plan: Plan; onIncome: () => void }) {
           <li key={p.key} className="flex items-center gap-3">
             <span className={`size-3 rounded-full ${p.color}`} aria-hidden />
             <span className="flex-1">{t(`habits.part.${p.key}`)}</span>
-            <Amount cents={p.cents} />
+            <Amount cents={rate(p.cents)} />
           </li>
         ))}
       </ul>
@@ -171,11 +178,12 @@ function FixedCosts({ plan, onAdd }: { plan: Plan; onAdd: () => void }) {
   const { t } = useTranslation();
   const money = useMoney();
   const nameOf = useCategoryName();
+  const { rate } = usePer();
   return (
     <Drawer
       name="habits-fixed"
       title={t("habits.fixed")}
-      summary={money(plan.fixed.cents)}
+      summary={money(rate(plan.fixed.cents))}
       startsOpen={false}
     >
       <p className="mb-3 px-2 text-ink-2">
@@ -199,7 +207,7 @@ function FixedCosts({ plan, onAdd }: { plan: Plan; onAdd: () => void }) {
                   {line.name ? category : t("habits.fixed_average")}
                 </span>
               </span>
-              <Amount cents={line.cents} />
+              <Amount cents={rate(line.cents)} />
             </li>
           );
         })}
@@ -213,13 +221,13 @@ function FixedCosts({ plan, onAdd }: { plan: Plan; onAdd: () => void }) {
                 {t("habits.uncategorized")}
                 <span className="block text-sm text-ink-3">{t("habits.uncategorized_hint")}</span>
               </span>
-              <Amount cents={plan.uncategorized_cents} />
+              <Amount cents={rate(plan.uncategorized_cents)} />
             </Link>
           </li>
         )}
         <li className="flex justify-between gap-3 px-5 py-3 font-semibold">
           <span>{t("habits.together")}</span>
-          <Amount cents={plan.fixed.cents + plan.uncategorized_cents} />
+          <Amount cents={rate(plan.fixed.cents + plan.uncategorized_cents)} />
         </li>
       </ul>
       <Button look="tonal" className="mt-3" onClick={onAdd}>
@@ -232,13 +240,14 @@ function FixedCosts({ plan, onAdd }: { plan: Plan; onAdd: () => void }) {
 function Bills({ plan, onAdd }: { plan: Plan; onAdd: () => void }) {
   const { t, i18n } = useTranslation();
   const money = useMoney();
+  const { rate, context } = usePer();
   const { bills } = plan;
   const save = usePlanSave();
   return (
     <Drawer
       name="habits-bills"
       title={t("habits.bills")}
-      summary={t("habits.a_month", { amount: money(bills.monthly_cents) })}
+      summary={t("habits.a_month", { amount: money(rate(bills.monthly_cents)), context })}
     >
       <p className="mb-3 px-2 text-ink-2">{t("habits.bills_hint")}</p>
       {bills.lines.length > 0 && (
@@ -258,20 +267,22 @@ function Bills({ plan, onAdd }: { plan: Plan; onAdd: () => void }) {
                   </span>
                 </span>
                 <span className="shrink-0 text-right">
-                  <Amount cents={b.monthly_cents} className="font-semibold" />
-                  <span className="block text-sm text-ink-3">{t("subscriptions.each_month")}</span>
+                  <Amount cents={rate(b.monthly_cents)} className="font-semibold" />
+                  <span className="block text-sm text-ink-3">
+                    {t("habits.per_month", { context })}
+                  </span>
                 </span>
               </li>
             ))}
             <li className="px-5 py-3">
               <p className="flex justify-between gap-3 font-semibold">
-                <span>{t("habits.set_aside")}</span>
-                <Amount cents={bills.monthly_cents} />
+                <span>{t("habits.set_aside", { context })}</span>
+                <Amount cents={rate(bills.monthly_cents)} />
               </p>
               {bills.catch_up_name && (
                 <p className="mt-1 text-sm text-warn">
                   {t("habits.catch_up", {
-                    amount: money(bills.monthly_cents - bills.steady_cents),
+                    amount: money(rate(bills.monthly_cents - bills.steady_cents)),
                     name: bills.catch_up_name,
                   })}
                 </p>
@@ -316,6 +327,7 @@ function Jars({
   const { t, i18n } = useTranslation();
   const money = useMoney();
   const nameOf = useCategoryName();
+  const { rate, isWeek, context } = usePer();
   const [all, setAll] = useState(false);
   const used = jars.filter(isUsed);
   const open = used.filter((j) => !j.is_chosen && j.suggested_cents > 0);
@@ -355,9 +367,9 @@ function Jars({
                 </span>
                 <span className="block text-sm text-ink-3">
                   {jar.is_chosen
-                    ? t("habits.average", { amount: money(jar.average_cents) })
+                    ? t("habits.average", { amount: money(rate(jar.average_cents)), context })
                     : t(jar.is_lowered ? "habits.suggested_lower" : "habits.suggested", {
-                        average: money(jar.average_cents),
+                        average: money(rate(jar.average_cents)),
                       })}
                 </span>
                 {jar.is_chosen && (
@@ -373,11 +385,11 @@ function Jars({
               </span>
               <span className="shrink-0 text-right">
                 <Amount
-                  cents={jar.weekly_cents ?? jar.cents}
+                  cents={(isWeek ? jar.weekly_cents : null) ?? rate(jar.cents)}
                   className={jar.is_chosen ? "font-semibold" : "text-ink-2"}
                 />
                 <span className="block text-sm text-ink-3">
-                  {t(jar.weekly_cents === null ? "habits.per_month" : "habits.per_week")}
+                  {t("habits.per_month", { context })}
                 </span>
               </span>
             </button>
@@ -406,9 +418,11 @@ function JarSheet({ jar, onClose }: { jar: Jar; onClose: () => void }) {
   const { t } = useTranslation();
   const money = useMoney();
   const nameOf = useCategoryName();
+  const { isWeek } = usePer();
+  const byWeek = jar.weekly_cents !== null || (isWeek && !jar.is_chosen);
   const [budget, setBudget] = useState<Budget>({
-    per: jar.weekly_cents === null ? "month" : "week",
-    cents: jar.weekly_cents ?? jar.cents,
+    per: byWeek ? "week" : "month",
+    cents: byWeek ? (jar.weekly_cents ?? wholeEuro(toWeek(jar.cents))) : jar.cents,
   });
   const [version, setVersion] = useState(0);
   const weekly = wholeEuro(toWeek(jar.suggested_cents));
@@ -478,6 +492,7 @@ function JarSheet({ jar, onClose }: { jar: Jar; onClose: () => void }) {
 function Leftover({ plan, onOpen }: { plan: Plan; onOpen: (open: Open) => void }) {
   const { t } = useTranslation();
   const money = useMoney();
+  const { rate, context } = usePer();
   const { emergency, goals, shares } = plan;
   return (
     <section>
@@ -516,7 +531,7 @@ function Leftover({ plan, onOpen }: { plan: Plan; onOpen: (open: Open) => void }
           >
             {goal.short_cents > 0 && (
               <span className="block text-sm text-warn">
-                {t("habits.goal_short", { amount: money(goal.short_cents) })}
+                {t("habits.goal_short", { amount: money(rate(goal.short_cents)), context })}
               </span>
             )}
           </Purpose>
@@ -526,7 +541,7 @@ function Leftover({ plan, onOpen }: { plan: Plan; onOpen: (open: Open) => void }
             <span className="block font-medium">{t("habits.part.leisure")}</span>
             <span className="block text-sm text-ink-3">{t("habits.leisure_hint")}</span>
           </span>
-          <Amount cents={plan.leisure_cents} className="font-semibold text-good" />
+          <Amount cents={rate(plan.leisure_cents)} className="font-semibold text-good" />
         </div>
       </div>
       <Button look="tonal" className="mt-3" onClick={() => onOpen({ kind: "new_goal" })}>
@@ -547,6 +562,7 @@ function Purpose(props: {
 }) {
   const { t, i18n } = useTranslation();
   const money = useMoney();
+  const { rate, context } = usePer();
   const { saved, target } = props;
   const isDone = !!target && saved >= target;
   return (
@@ -558,7 +574,7 @@ function Purpose(props: {
       <span className="flex items-baseline justify-between gap-4">
         <span className="min-w-0 truncate font-medium">{props.name}</span>
         <span className="amount shrink-0 font-semibold">
-          {t("habits.a_month", { amount: money(props.monthly) })}
+          {t("habits.a_month", { amount: money(rate(props.monthly)), context })}
         </span>
       </span>
       {!!target && (

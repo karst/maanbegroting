@@ -30,13 +30,15 @@ from backend.models import (
     TransferLink,
 )
 from backend.services import forecast, insights
+from backend.services.details import Part, details, in_weeks
 from backend.services.outlook import outlook
-from backend.services.plan import planned_saving, to_month
+from backend.services.plan import planned_saving
 from backend.services.subscription_detector import (
     add_months,
     normalize_counterparty,
     run_detector,
 )
+from backend.services.weeks import to_month
 
 router = APIRouter(prefix="/api", tags=["budget"])
 
@@ -310,8 +312,17 @@ def get_briefing(
     return {
         **report,
         "outlook": outlook(db, period, today, scope),
+        "week": in_weeks(db, period, today, scope),
         "saving_target_cents": saving[0] - saving[1] if saving else None,
     }
+
+
+@router.get("/briefing/details")
+def get_details(
+    db: Db, today: Today, period: Period, part: Part, scope: BudgetScope | None = None
+) -> dict[str, Any]:
+    """The payments behind one number of the briefing."""
+    return details(db, part, period, today, scope)
 
 
 @router.get("/dashboard")

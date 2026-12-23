@@ -5,6 +5,7 @@ this looks at the full months of bank history, and uses what was usual in them.
 """
 
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date, timedelta
 from statistics import median
 from typing import Any
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Session
 from backend.enums import AccountType, BudgetScope, GroupKind
 from backend.models import Account, Transaction
 from backend.services.credit_card import card_month, is_settlement, seen_until
-from backend.services.forecast import predictions
+from backend.services.forecast import Prediction, predictions
 from backend.services.matcher import BANK_TYPES, party_key
 from backend.services.subscription_detector import add_months, normalize_counterparty
 
@@ -30,24 +31,12 @@ def outlook(
 ) -> dict[str, Any]:
     start = date.fromisoformat(f"{period}-01")
     this_month = today.replace(day=1)
-    accounts = {
-        a.id: a
-        for a in session.scalars(select(Account))
-        if scope is None or a.budget_scope == scope
-    }
+    accounts = accounts_in(session, scope)
     known_from = _bank_history_start(session, accounts)
     months = _full_months(known_from, this_month)
     history = {m: _transactions(session, accounts, m) for m in months}
     is_current = start == this_month
-    coming = (
-        [
-            p
-            for p in predictions(session, today, _end(start))
-            if (scope is None or p.account_id in accounts) and not p.is_internal
-        ]
-        if is_current
-        else []
-    )
+    coming = still_coming(session, accounts, today, scope) if is_current else []
     by_category: dict[int, int] = defaultdict(int)
     for p in coming:
         if p.category_id is not None:
@@ -67,6 +56,25 @@ def outlook(
             if s.transaction.account_id in accounts and s.period_start <= _end(start)
         ),
     }
+
+
+def accounts_in(session: Session, scope: BudgetScope | None) -> dict[int, Account]:
+    return {
+        a.id: a
+        for a in session.scalars(select(Account))
+        if scope is None or a.budget_scope == scope
+    }
+
+
+def still_coming(
+    session: Session, accounts: dict[int, Account], today: date, scope: BudgetScope | None
+) -> list[Prediction]:
+    """What is still expected this month, without charges for purchases that count already."""
+    return [
+        p
+        for p in predictions(session, today, _end(today.replace(day=1)))
+        if (scope is None or p.account_id in accounts) and not p.is_internal
+    ]
 
 
 def _end(month: date) -> date:
@@ -148,36 +156,67 @@ def _usual_spending(
     today: date,
     history: dict[date, list[Transaction]],
 ) -> int:
+    return round(sum(p.cents for p in usual_parts(session, accounts, today, history)))
+
+
+@dataclass(frozen=True)
+class UsualPart:
+    is_card: bool
+    by_month: dict[date, list[Transaction]]  # what counts as usual spending
+    middle_cents: float
+    days_left: int
+    days: int
+
+    @property
+    def cents(self) -> float:
+        return self.middle_cents * self.days_left / self.days
+
+
+def usual_parts(
+    session: Session,
+    accounts: dict[int, Account],
+    today: date,
+    history: dict[date, list[Transaction]],
+) -> list[UsualPart]:
     """What the rest of the month costs besides the predicted charges, such as groceries.
+    A credit card is known up to an earlier day than the bank, so it stands apart.
 
     The middle month counts, so one big purchase does not come back every month."""
     if not history:
-        return 0
+        return []
     start = today.replace(day=1)
     end = _end(start)
     known = seen_until(session)
-    total = 0
+    parts = []
     for is_card in (False, True):
         ids = {
             a.id
             for a in accounts.values()
             if (a.account_type == AccountType.CREDIT_CARD) == is_card
         }
-        spent = median(
-            -sum(
-                t.amount_cents
+        by_month = {
+            month: [
+                t
                 for t in transactions
                 if t.account_id in ids
                 and t.amount_cents < 0
                 and t.subscription_id is None
                 and not is_settlement(t)
-            )
-            for transactions in history.values()
-        )
+            ]
+            for month, transactions in history.items()
+        }
+        middle = median(-sum(t.amount_cents for t in found) for found in by_month.values())
         last_known = max((known[i] for i in ids if i in known), default=today)
         unknown_from = min(max(last_known, start - timedelta(days=1)), today)
-        total += spent * (end - unknown_from).days / end.day
-    return round(total)
+        parts.append(UsualPart(is_card, by_month, middle, (end - unknown_from).days, end.day))
+    return parts
+
+
+def usual_history(
+    session: Session, accounts: dict[int, Account], this_month: date
+) -> dict[date, list[Transaction]]:
+    months = _full_months(_bank_history_start(session, accounts), this_month)
+    return {m: _transactions(session, accounts, m) for m in months}
 
 
 # --- The months before ------------------------------------------------------

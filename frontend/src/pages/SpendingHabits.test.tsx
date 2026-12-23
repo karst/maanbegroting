@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { Jar, Plan } from "../lib/types";
@@ -71,7 +71,7 @@ function open(routes: Record<string, unknown> = {}) {
 test("a suggestion can be taken over by the week, and is converted", async () => {
   const { server, user } = open();
   await user.click(await screen.findByRole("button", { name: /^Groceries/ }));
-  await user.click(screen.getByRole("button", { name: "Per week" }));
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Per week" }));
   screen.getByText("That is €400.01 a month");
   await user.clear(screen.getByLabelText("Budget per week"));
   await user.type(screen.getByLabelText("Budget per week"), "100");

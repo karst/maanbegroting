@@ -67,7 +67,7 @@ export function IncomeFrom({ parties }: { parties: Outlook["income_from"] }) {
       {parties.map((p) => (
         <li
           key={p.transaction_id}
-          className="flex items-center justify-between gap-3 bg-surface-2! py-2.5 pr-2 pl-4"
+          className="flex items-center justify-between gap-3 bg-surface-3! py-2.5 pr-2 pl-4"
         >
           <span className="min-w-0">
             <span className="block truncate">{p.name}</span>

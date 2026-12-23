@@ -70,7 +70,7 @@ def month_range(period: str) -> tuple[date, date]:
     return start, _last_day(start)
 
 
-def _transactions(
+def transactions_between(
     session: Session, start: date, end: date, scope: BudgetScope | None = None
 ) -> list[Transaction]:
     query = select(Transaction).where(
@@ -131,9 +131,9 @@ def briefing(
     start = parse_period(period)
     end, days = _last_day(start), _last_day(start).day
     kinds = _kinds(session)
-    totals = _Totals(_transactions(session, start, end, scope), kinds)
+    totals = _Totals(transactions_between(session, start, end, scope), kinds)
     before = _Totals(
-        _transactions(session, _shift(start, -3), start - timedelta(days=1), scope), kinds
+        transactions_between(session, _shift(start, -3), start - timedelta(days=1), scope), kinds
     )
     elapsed = min(max((today - start).days + 1, 0), days)
 
@@ -235,7 +235,7 @@ def safe_to_spend(
     Without a plan the categories for saving say how much to set aside."""
     start = today.replace(day=1)
     end = _last_day(start)
-    totals = _Totals(_transactions(session, start, end), _kinds(session))
+    totals = _Totals(transactions_between(session, start, end), _kinds(session))
     coming = predictions(session, today, end)
     incoming = [p for p in coming if p.kind == "income"]
     income = max(
@@ -296,7 +296,7 @@ def month_calendar(session: Session, today: date) -> list[dict[str, Any]]:
     start = today.replace(day=1)
     end = _last_day(start)
     spent: dict[date, int] = defaultdict(int)
-    for t in _transactions(session, start, end):
+    for t in transactions_between(session, start, end):
         if t.amount_cents < 0:
             spent[t.booked_on] -= t.amount_cents
     expected: dict[date, list[dict[str, Any]]] = defaultdict(list)
@@ -325,7 +325,7 @@ def trend(session: Session, period: str, months: int = 6) -> list[dict[str, Any]
     result = []
     for offset in range(1 - months, 1):
         month = _shift(last, offset)
-        totals = _Totals(_transactions(session, month, _last_day(month)), kinds)
+        totals = _Totals(transactions_between(session, month, _last_day(month)), kinds)
         result.append(
             {
                 "period": f"{month:%Y-%m}",

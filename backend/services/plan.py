@@ -7,7 +7,7 @@ goes to the emergency fund, savings goals and leisure, in shares the user sets.
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from statistics import median
 from typing import Any
 
@@ -29,20 +29,13 @@ from backend.services.insights import FIXED_GROUPS
 from backend.services.ledger import balance
 from backend.services.outlook import full_months, transactions_in
 from backend.services.subscription_detector import RULES, add_months
+from backend.services.weeks import left_this_week
 
 ROUND_TO_CENTS = 500
 # A jar is never suggested below this part of what is usually spent on it.
 LOWEST_PART = 0.5
 MONTHS_AHEAD = 12
 EMERGENCY_MONTHS = 3
-
-
-def to_month(weekly_cents: int) -> int:
-    return round(weekly_cents * 52 / 12)
-
-
-def to_week(monthly_cents: int) -> int:
-    return round(monthly_cents * 12 / 52)
 
 
 def _up(cents: float, step: int = ROUND_TO_CENTS) -> int:
@@ -248,18 +241,8 @@ def _jar(
         "is_lowered": False,
         "spent_cents": used,
         "left_cents": budget - used,
-        "week": _this_week(category.weekly_budget_cents, used, today),
+        "week": left_this_week(category.weekly_budget_cents, used, today),
     }
-
-
-def _this_week(weekly: int | None, spent: int, today: date) -> dict[str, Any] | None:
-    """What may still be spent until Sunday. What was not spent in earlier weeks of the
-    month is added, what was spent too much is taken off."""
-    if weekly is None:
-        return None
-    last = add_months(today.replace(day=1), 1) - timedelta(days=1)
-    until = min(today + timedelta(days=6 - today.weekday()), last)
-    return {"left_cents": round(weekly * until.day / 7) - spent, "until": until}
 
 
 def _suggest(jars: list[dict[str, Any]], available: int | None) -> None:

@@ -7,7 +7,8 @@ from sqlalchemy import select
 
 from backend.enums import AccountType, Cadence, Origin, SubscriptionReview, TrackingMode
 from backend.models import BudgetPlan, Category, SavingsGoal, Subscription
-from backend.services.plan import make_plan, to_month, to_week
+from backend.services.plan import make_plan
+from backend.services.weeks import to_month, to_week
 from backend.tests.factories import account, tx
 
 TODAY = date(2026, 6, 17)  # a Wednesday

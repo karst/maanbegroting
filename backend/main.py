@@ -66,8 +66,8 @@ def _fill_database(engine: Engine, settings: Settings) -> None:
         seed_structure(session)
         if settings.seed_demo_data and session.scalar(select(Account.id).limit(1)) is None:
             seed_demo(session)
-            run_matcher(session)
         # An update may recognise more in the transactions that are already there.
+        run_matcher(session)
         run_detector(session)
 
 

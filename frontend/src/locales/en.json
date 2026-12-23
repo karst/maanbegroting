@@ -385,8 +385,6 @@
     "spending_so_far": "Spent so far",
     "charges_expected": "Fixed costs still expected",
     "usual_spending": "Usual spending until the month ends",
-    "usual_explain_one": "Usual spending is based on your last full month.",
-    "usual_explain_other": "Usual spending is based on your last {{count}} full months. One expensive month does not change it.",
     "usual_unknown": "There is no full month yet to base your usual spending on, so it is not included.",
     "still_expected": "{{amount}} still expected",
     "together": "{{first}} to {{last}} together",
@@ -397,7 +395,19 @@
     "usually_not": "Usually nothing",
     "incomplete": "Your bank history starts on {{date}}, so this month is not complete.",
     "missing_statement_one": "A credit card statement is missing for this month. Until you add it, the card's charge counts in the month it was paid.",
-    "missing_statement_other": "{{count}} credit card statements are missing for this month. Until you add them, the card's charges count in the month they were paid."
+    "missing_statement_other": "{{count}} credit card statements are missing for this month. Until you add them, the card's charges count in the month they were paid.",
+    "end_surplus_week": "Expected to be left a week",
+    "end_deficit_week": "Expected to be short a week",
+    "surplus_week": "Left a week",
+    "deficit_week": "Short a week",
+    "average_left_week": "On average {{amount}} left a week.",
+    "average_short_week": "On average {{amount}} short a week.",
+    "trend_week": "Last six months, by the week",
+    "this_week": "This week so far: {{amount}} spent, since {{date}}",
+    "spent_this_week": "This week {{amount}}",
+    "week_left": "{{amount}} left until Sunday",
+    "week_over": "{{amount}} too much",
+    "week_explain": "This is the month × 12 ÷ 52. Wages that come every week or every few weeks and weekly budgets are exact."
   },
   "subscriptions": {
     "total": "Together {{month}} a month, {{year}} a year",
@@ -653,7 +663,6 @@
     "no_name": "{{name}} is someone else",
     "mine": "My own money",
     "answered": "Saved. All transactions with this party are updated.",
-    "who_paid": "Who paid you?",
     "who_paid_hint": "Is something here your own money, such as savings you moved back? Then mark it, and it no longer counts as income.",
     "title": "Own accounts outside the app",
     "explain": "Money to and from these does not count as income or spending.",
@@ -776,7 +785,7 @@
   "habits": {
     "title": "Spending habits",
     "view": "What to show",
-    "month_view": "Per month",
+    "month_view": "Your month",
     "no_months": "There is no full month of transactions yet, so there are no suggestions. You can already set your own amounts.",
     "left": "Left after fixed costs and jars",
     "short": "Short every month",
@@ -877,7 +886,15 @@
     "goal_saved": "Goal saved",
     "goal_removed": "Goal removed",
     "save": "Save",
-    "saved": "Saved"
+    "saved": "Saved",
+    "left_week": "Left a week after fixed costs and jars",
+    "short_week": "Short every week",
+    "income_week": "Income a week",
+    "a_month_week": "{{amount}} a week",
+    "set_aside_week": "Set aside each week",
+    "average_week": "You usually spend {{amount}} a week",
+    "per_month_week": "a week",
+    "goal_short_week": "{{amount}} a week short to make it in time"
   },
   "home": {
     "offer": "Show this app in Home Assistant",
@@ -963,5 +980,26 @@
     "skipped_one": "1 day skipped, because the meter reading cannot be right",
     "skipped_other": "{{count}} days skipped, because the meter readings cannot be right",
     "skipped_hint": "The forecast uses an estimate for these days instead."
+  },
+  "number": {
+    "in_month": "In {{month}}. That is {{amount}} a week.",
+    "by_category": "By category",
+    "by_category_week": "By category, a week",
+    "usual_category": "What it usually goes to, a month",
+    "usual_category_week": "What it usually goes to, a week",
+    "payments_one": "1 payment",
+    "payments_other": "{{count}} payments",
+    "largest": "Largest payments",
+    "change_expected": "Remove or change these under Transactions",
+    "usual_bank": "From your bank accounts",
+    "usual_card": "On your credit card",
+    "usual_sum": "The middle month is {{middle}}. {{left}} of the {{days}} days are still to come, so that makes {{amount}}.",
+    "explain": {
+      "income_expected": "This comes back regularly, so the app expects it again before the month ends.",
+      "charges_expected": "These come back regularly and have not been charged yet this month.",
+      "usual": "Everything besides fixed costs, such as groceries. The app takes the middle one of your last full months, so one expensive month does not change it.",
+      "saved": "What went to your savings accounts, minus what came back."
+    },
+    "in_month_week": "A week, in {{month}}. The whole month is {{amount}}."
   }
 }

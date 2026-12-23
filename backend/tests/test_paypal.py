@@ -1,6 +1,6 @@
 """PayPal beside a bank account: every purchase counts once, under the name of the shop."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy import select
@@ -272,3 +272,42 @@ def test_paid_by_card_through_paypal_is_one_subscription(session, card, paypal):
     run_detector(session)
     (row,) = session.scalars(select(Subscription))
     assert row.last_seen_on == date(2026, 3, 11)
+
+
+# --- Money taken out of PayPal ---
+
+
+def test_a_payout_to_the_bank_is_not_a_second_income(session, checking, paypal):
+    paypal.last_synced_at = datetime(2026, 3, 21, tzinfo=UTC)
+    tx(session, paypal, "2026-03-01", -500, "Webshop")
+    earned = tx(session, paypal, "2026-03-02", 3000, "Song Shop")
+    payout = tx(session, checking, "2026-03-20", 3000, "PAYPAL")
+    run_matcher(session)
+    run_matcher(session)
+    assert spent(earned, payout) == 3000
+    assert payout.is_internal_transfer and payout.transfer_account_id == paypal.id
+
+
+@pytest.mark.parametrize("text", ["Withdrawal", "T0400"])
+def test_a_payout_that_paypal_lists_is_no_spending_either(session, checking, paypal, text):
+    earned = tx(session, paypal, "2026-03-02", 3000, "Song Shop")
+    out = tx(session, paypal, "2026-03-19", -3000, "", description=text)
+    payout = tx(session, checking, "2026-03-20", 3000, "PAYPAL")
+    run_matcher(session)
+    assert spent(earned, out, payout) == 3000
+
+
+def test_a_payout_does_not_hide_a_purchase_of_the_same_amount(session, checking, paypal):
+    tx(session, paypal, "2026-03-01", 3000, "Song Shop")
+    purchase = tx(session, paypal, "2026-03-19", -3000, "Webshop")
+    tx(session, checking, "2026-03-20", 3000, "PAYPAL")
+    run_matcher(session)
+    assert not purchase.is_internal_transfer
+
+
+@pytest.mark.parametrize("day", ["2026-02-20", "2026-05-01"])
+def test_a_payout_counts_when_the_paypal_side_is_unknown(session, checking, paypal, day):
+    tx(session, paypal, "2026-03-01", -500, "Webshop")
+    payout = tx(session, checking, day, 3000, "PAYPAL")
+    run_matcher(session)
+    assert not payout.is_internal_transfer

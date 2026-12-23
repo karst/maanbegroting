@@ -12,7 +12,7 @@ import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -100,10 +100,10 @@ def run_matcher(session: Session) -> list[TransferLink]:
             select(OwnParty.key, OwnParty.account_id).where(OwnParty.is_own.is_(True))
         )
     }
-    links = [
-        _store(session, p, Origin.DETECTED)
-        for p in find_proposals(free, accounts, own, list(charges.values()))
-    ]
+    proposals = find_proposals(
+        free, accounts, own, list(charges.values()), _paypal_history(transactions, accounts)
+    )
+    links = [_store(session, p, Origin.DETECTED) for p in proposals]
     session.flush()
     return links
 
@@ -113,14 +113,31 @@ def find_proposals(
     accounts: Iterable[Account],
     own_parties: Mapping[str, int | None] | None = None,
     card_charges: Sequence[Transaction] = (),
+    wallets: Mapping[int, tuple[date, date]] | None = None,
 ) -> list[Proposal]:
     """Pure matching logic; nothing is stored. `own_parties` has the account of each party,
-    or None when that is not in the app. `card_charges` were paid through PayPal."""
+    or None when that is not in the app. `card_charges` were paid through PayPal.
+    `wallets` has the first and last day that each PayPal account is known for."""
     matcher = _Matcher(list(transactions), list(accounts), own_parties or {})
     matcher.match_credit_cards()
-    matcher.match_paypal(card_charges)
+    matcher.match_paypal(card_charges, wallets or {})
     matcher.match_own_accounts()
     return matcher.proposals
+
+
+def _paypal_history(
+    transactions: Iterable[Transaction], accounts: Iterable[Account]
+) -> dict[int, tuple[date, date]]:
+    synced = {
+        a.id: a.last_synced_at.date() if a.last_synced_at else date.min
+        for a in accounts
+        if a.account_type == AccountType.PAYPAL
+    }
+    days = defaultdict(list)
+    for t in transactions:
+        if t.account_id in synced:
+            days[t.account_id].append(t.booked_on)
+    return {i: (min(found), max(*found, synced[i])) for i, found in days.items()}
 
 
 def unlink(session: Session, link: TransferLink) -> None:
@@ -245,16 +262,22 @@ def _text(transaction: Transaction) -> str:
 
 def _is_deposit(transaction: Transaction, spent_on: set[tuple]) -> bool:
     """Money put into PayPal, by its text or else because it exactly pays for a purchase."""
-    text, name = _text(transaction), transaction.counterparty_name.strip()
+    text = _text(transaction)
     if _REFUND.search(text):
         return False
     if _PAYPAL_FUNDING.search(text):
         return True
-    # Without a name, the first line of the description was used instead.
-    from_someone = name and not transaction.description.startswith(name)
-    if from_someone and not _OWN_BANK.search(name):
+    if _from_someone(transaction):
         return False
     return (transaction.account_id, transaction.booked_on, transaction.amount_cents) in spent_on
+
+
+def _from_someone(transaction: Transaction) -> bool:
+    """Whether PayPal names another party, and not just the bank or itself. Without a name,
+    the first line of the description was used instead."""
+    name = transaction.counterparty_name.strip()
+    is_name = name and not transaction.description.startswith(name)
+    return bool(is_name and not _OWN_BANK.search(name))
 
 
 class _Matcher:
@@ -304,7 +327,9 @@ class _Matcher:
             status = LinkStatus.CONFIRMED if expenses else LinkStatus.SUGGESTED
             self._propose(Proposal(TransferKind.CREDIT_CARD, status, roles, card))
 
-    def match_paypal(self, card_charges: Sequence[Transaction]) -> None:
+    def match_paypal(
+        self, card_charges: Sequence[Transaction], wallets: Mapping[int, tuple[date, date]]
+    ) -> None:
         paypal = self._free({AccountType.PAYPAL})
         withdrawals = [
             t for t in paypal if t.amount_cents < 0 and _PAYPAL_WITHDRAWAL.search(_text(t))
@@ -337,9 +362,29 @@ class _Matcher:
             self._propose(Proposal(TransferKind.PAYPAL, LinkStatus.CONFIRMED, roles, card))
 
         credits = [t for t in self._free(BANK_TYPES, sign=1) if mentions_paypal(t)]
-        for withdrawal, credit in self._pair_up(withdrawals, credits).items():
+        paid_out = self._pair_up(withdrawals, credits)
+        # PayPal does not always say in words that money went to the bank.
+        unnamed = [t for t in left if t.id not in self._used and not _from_someone(t)]
+        rest = [t for t in credits if t not in paid_out.values()]
+        paid_out |= self._pair_up(unnamed, rest)
+        for withdrawal, credit in paid_out.items():
             roles = {withdrawal: LinkRole.OUTGOING, credit: LinkRole.INCOMING}
             self._propose(Proposal(TransferKind.PAYPAL, LinkStatus.CONFIRMED, roles))
+
+        # Or it does not list it at all. What came in at PayPal has been counted there.
+        for credit in credits:
+            wallet = next(
+                (
+                    self._account[i]
+                    for i, (first, last) in wallets.items()
+                    if first <= credit.booked_on <= last + MATCH_WINDOW
+                ),
+                None,
+            )
+            is_paypal = "paypal" in credit.counterparty_name.casefold()
+            if wallet and is_paypal and credit.id not in self._used:
+                roles = {credit: LinkRole.INCOMING}
+                self._propose(Proposal(TransferKind.PAYPAL, LinkStatus.CONFIRMED, roles, wallet))
 
         # The other side may still be on its way, but this is never income or spending.
         for own, role in ((funding, LinkRole.INCOMING), (withdrawals, LinkRole.OUTGOING)):

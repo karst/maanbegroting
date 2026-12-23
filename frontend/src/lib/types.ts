@@ -144,6 +144,48 @@ export interface Briefing {
     budgeted_income_cents: number;
   } | null;
   outlook: Outlook;
+  /** What is known better than 12/52 of the month. */
+  week: {
+    income_cents: number;
+    expected_income_cents: number;
+    income_by_category: Record<string, number>;
+    budget_by_category: Record<string, number>;
+    this_week: {
+      from: string;
+      spent_cents: number;
+      by_category: Record<string, number>;
+      left_by_category: Record<string, number>;
+    } | null;
+  };
+}
+
+export type DetailsPart =
+  | "income_expected"
+  | "charges_expected"
+  | "spent"
+  | "usual"
+  | "saved"
+  | Essentiality;
+
+/** What one number of the briefing consists of. */
+export interface Details {
+  total_cents: number;
+  items: { name: string; date: string; amount_cents: number; rhythm: string | null; is_late: boolean }[];
+  categories: {
+    category_id: number | null;
+    key: string | null;
+    custom_name: string | null;
+    cents: number;
+    count: number;
+  }[];
+  usual: {
+    is_card: boolean;
+    months: { period: string; cents: number }[];
+    middle_cents: number;
+    days_left: number;
+    days: number;
+    cents: number;
+  }[];
 }
 
 export interface Outlook {

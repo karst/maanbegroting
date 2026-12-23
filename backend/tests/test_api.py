@@ -490,3 +490,12 @@ def test_subscriptions_say_whether_they_run_through_paypal(client, db):
     ok(client.post("/api/subscriptions/detect"))
     rows = ok(client.get("/api/subscriptions"))
     assert {r["name"]: r["via_paypal"] for r in rows} == {"Streamflix": True, "Sportschool": False}
+
+
+def test_details_of_a_number(client, db):
+    tx(db, account(db), "2026-03-02", -999, "Webshop")
+    db.commit()
+    body = ok(client.get("/api/briefing/details?period=2026-03&part=spent"))
+    assert body["total_cents"] == 999
+    assert client.get("/api/briefing/details?period=2026-03&part=x").status_code == 422
+    assert "week" in ok(client.get("/api/briefing?period=2026-03"))

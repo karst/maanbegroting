@@ -1,10 +1,12 @@
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { BudgetAmount, type Budget as Chosen, toBody } from "../components/BudgetAmount";
 import { CategorySheet } from "../components/CategorySheet";
-import { IncomeFrom, OwnQuestions } from "../components/OwnParties";
+import { type NumberPart, NumberSheet } from "../components/NumberSheet";
+import { OwnQuestions } from "../components/OwnParties";
 import {
   Amount,
   Button,
@@ -26,6 +28,7 @@ import {
   usePercent,
   useSave,
 } from "../lib/hooks";
+import { PerProvider, PerSwitch, usePer } from "../lib/per";
 import {
   type Briefing,
   type BriefingGroup,
@@ -34,6 +37,7 @@ import {
   type Outlook,
   type TrendMonth,
 } from "../lib/types";
+import { byWeek, trendByWeek } from "../lib/weeks";
 import { SpendingHabits } from "./SpendingHabits";
 
 export default function Budget() {
@@ -41,25 +45,27 @@ export default function Budget() {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "habits" ? "habits" : "month";
   return (
-    <div className="grid grid-cols-1 gap-6">
-      <Chips
-        label={t("habits.view")}
-        value={view}
-        onChange={(next) => setParams(next === "habits" ? { view: next } : {})}
-        options={[
-          { value: "month", label: t("habits.month_view") },
-          { value: "habits", label: t("habits.title") },
-        ]}
-      />
-      {view === "habits" ? (
-        <>
-          <h1 className="px-2 text-3xl">{t("habits.title")}</h1>
-          <SpendingHabits />
-        </>
-      ) : (
-        <Month />
-      )}
-    </div>
+    <PerProvider>
+      <div className="grid grid-cols-1 gap-6">
+        <Chips
+          label={t("habits.view")}
+          value={view}
+          onChange={(next) => setParams(next === "habits" ? { view: next } : {})}
+          options={[
+            { value: "month", label: t("habits.month_view") },
+            { value: "habits", label: t("habits.title") },
+          ]}
+        />
+        {view === "habits" ? (
+          <>
+            <h1 className="px-2 text-3xl">{t("habits.title")}</h1>
+            <SpendingHabits />
+          </>
+        ) : (
+          <Month />
+        )}
+      </div>
+    </PerProvider>
   );
 }
 
@@ -68,6 +74,7 @@ function Month() {
   const [params, setParams] = useSearchParams();
   const period = params.get("period") ?? currentPeriod();
   const [scope, setScope] = useState<"all" | "shared" | "solo">("all");
+  const { isWeek } = usePer();
   const [editing, setEditing] = useState<{ line: BriefingLine; group: BriefingGroup } | null>(null);
   const [adding, setAdding] = useState(false);
   const report = useApi<Briefing>(
@@ -87,25 +94,35 @@ function Month() {
         ]}
       />
       <Loaded query={report}>
-        {(data) => (
-          <>
-            <OwnQuestions />
-            <Summary report={data} />
-            <PastMonths outlook={data.outlook} />
-            {data.saving_target_cents !== null && <Saved report={data} />}
-            {data.groups
-              .filter((group) => group.kind !== "saving" || data.saving_target_cents === null)
-              .map((group) => (
-                <Group
-                  key={group.key}
-                  group={group}
-                  expected={data.outlook.expected_by_category}
-                  saved={group.kind === "saving" ? data.saved_cents : 0}
-                  onEdit={(line) => setEditing({ line, group })}
-                />
-              ))}
-          </>
-        )}
+        {(report) => {
+          const data = isWeek ? byWeek(report) : report;
+          const edit = (line: BriefingLine, group: BriefingGroup) => {
+            const original = report.groups
+              .flatMap((g) => g.categories)
+              .find((c) => c.category_id === line.category_id);
+            setEditing({ line: original ?? line, group });
+          };
+          return (
+            <>
+              <OwnQuestions />
+              <Summary report={data} original={report} scope={scope === "all" ? null : scope} />
+              <PastMonths outlook={data.outlook} />
+              {data.saving_target_cents !== null && <Saved report={data} />}
+              {data.groups
+                .filter((group) => group.kind !== "saving" || data.saving_target_cents === null)
+                .map((group) => (
+                  <Group
+                    key={group.key}
+                    group={group}
+                    expected={data.outlook.expected_by_category}
+                    thisWeek={isWeek && group.kind === "expense" ? report.week.this_week : null}
+                    saved={group.kind === "saving" ? data.saved_cents : 0}
+                    onEdit={(line) => edit(line, group)}
+                  />
+                ))}
+            </>
+          );
+        }}
       </Loaded>
       <div className="flex flex-wrap gap-2">
         <Button look="accent" onClick={() => setParams({ view: "habits" })}>
@@ -122,17 +139,57 @@ function Month() {
   );
 }
 
-function Summary({ report }: { report: Briefing }) {
-  const { t } = useTranslation();
+type Scope = "shared" | "solo" | null;
+
+function Summary({
+  report,
+  original,
+  scope,
+}: {
+  report: Briefing;
+  original: Briefing;
+  scope: Scope;
+}) {
+  const { t, i18n } = useTranslation();
   const money = useMoney();
   const percent = usePercent();
+  const { isWeek, context } = usePer();
+  const [open, setOpen] = useState<NumberPart | null>(null);
   const { net, payslip } = report;
   const end = report.outlook.month_end;
   const result = end ? end.result_cents : net.result_cents;
   const surplus = result >= 0;
+  const thisWeek = isWeek ? report.week.this_week : null;
+
+  const labels: Record<string, string> = {
+    received: t(end ? "budget.income_so_far" : "budget.income"),
+    income_expected: t("budget.income_expected"),
+    spent: t(end ? "budget.spending_so_far" : "budget.spending"),
+    charges_expected: t("budget.charges_expected"),
+    usual: t("budget.usual_spending"),
+    saved: t("budget.saved"),
+  };
+  const amounts = (r: Briefing): Record<string, number> => ({
+    received: r.net.income_cents,
+    income_expected: r.outlook.month_end?.expected_income_cents ?? 0,
+    spent: r.net.expense_cents,
+    charges_expected: r.outlook.month_end?.expected_charges_cents ?? 0,
+    usual: r.outlook.month_end?.usual_spending_cents ?? 0,
+    saved: r.saved_cents,
+    ...Object.fromEntries(
+      Object.entries(r.essentiality).map(([level, part]) => [level, part.cents]),
+    ),
+  });
+  const shown = amounts(report);
+  const row = (part: NumberPart, sign = 1) => (
+    <NumberRow label={labels[part]!} cents={sign * shown[part]!} onClick={() => setOpen(part)} />
+  );
   return (
     <section className="grid grid-cols-1 gap-6 rounded-[36px] bg-surface-1 p-5 md:grid-cols-2 md:gap-10 md:p-8">
       <div>
+        <div className="mb-5">
+          <PerSwitch />
+        </div>
         <h2 className="text-lg text-ink-2">
           {t(
             end
@@ -142,6 +199,7 @@ function Summary({ report }: { report: Briefing }) {
               : surplus
                 ? "budget.surplus"
                 : "budget.deficit",
+            { context },
           )}
         </h2>
         <p
@@ -154,59 +212,77 @@ function Summary({ report }: { report: Briefing }) {
             {t("budget.of_income", { percent: percent(Math.abs(net.result_percent)) })}
           </p>
         )}
-        <dl className="mt-5 grid grid-cols-1 gap-1.5">
-          <Line
-            label={t(end ? "budget.income_so_far" : "budget.income")}
-            cents={net.income_cents}
-          />
-          {end && <Line label={t("budget.income_expected")} cents={end.expected_income_cents} />}
-          <Line
-            label={t(end ? "budget.spending_so_far" : "budget.spending")}
-            cents={end ? -net.expense_cents : net.expense_cents}
-          />
-          {end && (
-            <>
-              <Line label={t("budget.charges_expected")} cents={-end.expected_charges_cents} />
-              {end.months_used > 0 && (
-                <Line label={t("budget.usual_spending")} cents={-end.usual_spending_cents} />
-              )}
-            </>
-          )}
-          {report.saved_cents !== 0 && (
-            <Line label={t("budget.saved")} cents={report.saved_cents} />
-          )}
-          {payslip && (
-            <>
-              <Line label={t("budget.payslip_net")} cents={payslip.net_cents} />
-              {payslip.difference_cents !== 0 && (
-                <Line
-                  label={t("budget.payslip_difference")}
-                  cents={payslip.difference_cents}
-                  warn
-                />
-              )}
-            </>
-          )}
-        </dl>
-        {report.outlook.income_from.length > 0 && (
-          <details className="mt-3">
-            <summary className="flex min-h-11 w-fit items-center text-sm font-medium text-primary">
-              {t("own.who_paid")}
-            </summary>
-            <p className="mb-3 text-sm text-ink-2">{t("own.who_paid_hint")}</p>
-            <IncomeFrom parties={report.outlook.income_from} />
-          </details>
+        <ul className="mt-4 grid grid-cols-1">
+          {row("received")}
+          {end && row("income_expected")}
+          {row("spent", end ? -1 : 1)}
+          {end && row("charges_expected", -1)}
+          {end && end.months_used > 0 && row("usual", -1)}
+          {report.saved_cents !== 0 && row("saved")}
+        </ul>
+        {payslip && !isWeek && (
+          <dl className="mt-2 grid grid-cols-1 gap-1.5">
+            <Line label={t("budget.payslip_net")} cents={payslip.net_cents} />
+            {payslip.difference_cents !== 0 && (
+              <Line label={t("budget.payslip_difference")} cents={payslip.difference_cents} warn />
+            )}
+          </dl>
         )}
-        {end && (
-          <p className="mt-3 text-sm text-ink-3">
-            {end.months_used
-              ? t("budget.usual_explain", { count: end.months_used })
-              : t("budget.usual_unknown")}
+        {thisWeek && (
+          <p className="mt-3 rounded-[18px] bg-surface-2 px-4 py-3">
+            {t("budget.this_week", {
+              amount: money(thisWeek.spent_cents),
+              date: formatDay(thisWeek.from, i18n.language, true),
+            })}
           </p>
         )}
+        {isWeek && <p className="mt-3 text-sm text-ink-3">{t("budget.week_explain")}</p>}
+        {end && !end.months_used && (
+          <p className="mt-3 text-sm text-ink-3">{t("budget.usual_unknown")}</p>
+        )}
       </div>
-      <Essentials report={report} />
+      <Essentials report={report} onOpen={setOpen} />
+      {open && (
+        <NumberSheet
+          part={open}
+          title={labels[open] ?? t(`enums.essentiality.${open}`)}
+          month={amounts(original)[open]!}
+          week={amounts(byWeek(original))[open]!}
+          period={report.period}
+          scope={scope}
+          incomeFrom={report.outlook.income_from}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </section>
+  );
+}
+
+/** A number that opens what is behind it. */
+function NumberRow({
+  label,
+  cents,
+  onClick,
+}: {
+  label: string;
+  cents: number;
+  onClick: () => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={onClick}
+        className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-[14px] px-2 text-left hover:bg-surface-2"
+      >
+        <span className="text-ink-2">{label}</span>
+        <span className="flex shrink-0 items-center gap-1">
+          <Amount cents={cents} />
+          <ChevronRight size={18} className="text-ink-3" aria-hidden />
+        </span>
+      </button>
+    </li>
   );
 }
 
@@ -228,7 +304,13 @@ const LEVEL_COLOR = {
   unknown: "bg-line",
 };
 
-function Essentials({ report }: { report: Briefing }) {
+function Essentials({
+  report,
+  onOpen,
+}: {
+  report: Briefing;
+  onOpen: (level: (typeof ESSENTIALITY)[number] | "unknown") => void;
+}) {
   const { t } = useTranslation();
   const percent = usePercent();
   const levels = [...ESSENTIALITY, "unknown" as const].filter(
@@ -242,20 +324,29 @@ function Essentials({ report }: { report: Briefing }) {
         {levels.map((level) => (
           <div
             key={level}
+            onClick={() => onOpen(level)}
             style={{ flexGrow: report.essentiality[level].cents }}
-            className={`min-w-1 rounded-[4px] first:rounded-l-full last:rounded-r-full ${LEVEL_COLOR[level]}`}
+            className={`min-w-1 cursor-pointer rounded-[4px] first:rounded-l-full last:rounded-r-full ${LEVEL_COLOR[level]}`}
           />
         ))}
       </div>
-      <ul className="mt-4 grid grid-cols-1 gap-2">
+      <ul className="mt-3 grid grid-cols-1">
         {levels.map((level) => (
-          <li key={level} className="flex items-center gap-3">
-            <span className={`size-3 rounded-full ${LEVEL_COLOR[level]}`} aria-hidden />
-            <span className="flex-1">{t(`enums.essentiality.${level}`)}</span>
-            <span className="amount text-ink-3">
-              {percent(Math.round(report.essentiality[level].percent))}
-            </span>
-            <Amount cents={report.essentiality[level].cents} className="min-w-24 text-right" />
+          <li key={level}>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => onOpen(level)}
+              className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-3 rounded-[14px] px-2 text-left hover:bg-surface-2"
+            >
+              <span className={`size-3 shrink-0 rounded-full ${LEVEL_COLOR[level]}`} aria-hidden />
+              <span className="flex-1">{t(`enums.essentiality.${level}`)}</span>
+              <span className="amount text-ink-3">
+                {percent(Math.round(report.essentiality[level].percent))}
+              </span>
+              <Amount cents={report.essentiality[level].cents} className="min-w-20 text-right" />
+              <ChevronRight size={18} className="-ml-2 shrink-0 text-ink-3" aria-hidden />
+            </button>
           </li>
         ))}
       </ul>
@@ -288,6 +379,7 @@ function Saved({ report }: { report: Briefing }) {
 function PastMonths({ outlook }: { outlook: Outlook }) {
   const { t, i18n } = useTranslation();
   const money = useMoney();
+  const { context } = usePer();
   const { together, different } = outlook;
   const month = (period: string) => formatPeriod(period, i18n.language, true);
   return (
@@ -320,6 +412,7 @@ function PastMonths({ outlook }: { outlook: Outlook }) {
               <p className="mt-1 text-ink-2">
                 {t(together.average_cents < 0 ? "budget.average_short" : "budget.average_left", {
                   amount: money(Math.abs(together.average_cents)),
+                  context,
                 })}
               </p>
             </div>
@@ -354,11 +447,13 @@ function PastMonths({ outlook }: { outlook: Outlook }) {
 function Group({
   group,
   expected,
+  thisWeek,
   saved,
   onEdit,
 }: {
   group: BriefingGroup;
   expected: Record<string, number>;
+  thisWeek: Briefing["week"]["this_week"];
   saved: number;
   onEdit: (line: BriefingLine) => void;
 }) {
@@ -422,6 +517,7 @@ function Group({
                 expected={Math.abs(expected[line.category_id] ?? 0)}
               />
             )}
+            {thisWeek && <ThisWeek week={thisWeek} id={line.category_id} />}
             {!!expected[line.category_id] && (
               <span className="text-sm text-ink-3">
                 {t("budget.still_expected", {
@@ -444,6 +540,26 @@ function Group({
         )}
       </div>
     </section>
+  );
+}
+
+/** What really went out since Monday, and with a weekly budget what is left until Sunday. */
+function ThisWeek({ week, id }: { week: NonNullable<Briefing["week"]["this_week"]>; id: number }) {
+  const { t } = useTranslation();
+  const money = useMoney();
+  const spent = week.by_category[id] ?? 0;
+  const left = week.left_by_category[id];
+  if (!spent && left === undefined) return null;
+  return (
+    <span className="text-sm text-ink-2">
+      {t("budget.spent_this_week", { amount: money(spent) })}
+      {left !== undefined && (
+        <span className={left < 0 ? "text-bad" : "text-good"}>
+          {", "}
+          {t(left < 0 ? "budget.week_over" : "budget.week_left", { amount: money(Math.abs(left)) })}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -593,8 +709,10 @@ function LineForm(props: {
 function Trend({ period }: { period: string }) {
   const { t, i18n } = useTranslation();
   const money = useMoney();
+  const { isWeek, context } = usePer();
   const trend = useApi<TrendMonth[]>(`/trend${query({ period })}`);
   if (!trend.data?.some((m) => m.income_cents || m.expense_cents)) return null;
+  const months = isWeek ? trendByWeek(trend.data) : trend.data;
   const series = [
     {
       key: "income_cents",
@@ -612,7 +730,7 @@ function Trend({ period }: { period: string }) {
   return (
     <section className="rounded-[36px] bg-surface-1 p-5 md:p-8">
       <div className="mb-5 flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-xl">{t("budget.trend")}</h2>
+        <h2 className="text-xl">{t("budget.trend", { context })}</h2>
         <ul className="flex gap-4 text-sm text-ink-2">
           {series.map((s) => (
             <li key={s.key} className="flex items-center gap-2">
@@ -624,7 +742,7 @@ function Trend({ period }: { period: string }) {
       <div className="h-64" aria-hidden>
         <ResponsiveContainer>
           <BarChart
-            data={trend.data}
+            data={months}
             barGap={2}
             barCategoryGap="28%"
             margin={{ left: 0, right: 0, top: 4 }}
@@ -693,7 +811,7 @@ function Trend({ period }: { period: string }) {
             </tr>
           </thead>
           <tbody>
-            {trend.data.map((m) => (
+            {months.map((m) => (
               <tr key={m.period}>
                 <td className="py-1 first-letter:uppercase">
                   {formatPeriod(m.period, i18n.language)}

@@ -385,8 +385,6 @@
     "spending_so_far": "Tot nu toe uitgegeven",
     "charges_expected": "Vaste kosten nog verwacht",
     "usual_spending": "Gebruikelijke uitgaven tot het eind van de maand",
-    "usual_explain_one": "Gebruikelijke uitgaven zijn gebaseerd op je laatste volledige maand.",
-    "usual_explain_other": "Gebruikelijke uitgaven zijn gebaseerd op je laatste {{count}} volledige maanden. Eén dure maand verandert dat niet.",
     "usual_unknown": "Er is nog geen volledige maand om je gebruikelijke uitgaven op te baseren. Ze zijn dus niet meegerekend.",
     "still_expected": "{{amount}} nog verwacht",
     "together": "{{first}} t/m {{last}} samen",
@@ -397,7 +395,19 @@
     "usually_not": "Meestal niets",
     "incomplete": "Je bankgeschiedenis begint op {{date}}, dus deze maand is niet compleet.",
     "missing_statement_one": "Voor deze maand ontbreekt een creditcardafschrift. Tot je het toevoegt, telt de afschrijving in de maand waarin die is betaald.",
-    "missing_statement_other": "Voor deze maand ontbreken {{count}} creditcardafschriften. Tot je ze toevoegt, tellen de afschrijvingen in de maand waarin die zijn betaald."
+    "missing_statement_other": "Voor deze maand ontbreken {{count}} creditcardafschriften. Tot je ze toevoegt, tellen de afschrijvingen in de maand waarin die zijn betaald.",
+    "end_surplus_week": "Verwacht over per week",
+    "end_deficit_week": "Verwacht tekort per week",
+    "surplus_week": "Over per week",
+    "deficit_week": "Tekort per week",
+    "average_left_week": "Gemiddeld {{amount}} per week over.",
+    "average_short_week": "Gemiddeld {{amount}} per week tekort.",
+    "trend_week": "Laatste zes maanden, per week",
+    "this_week": "Deze week tot nu toe: {{amount}} uitgegeven, sinds {{date}}",
+    "spent_this_week": "Deze week {{amount}}",
+    "week_left": "nog {{amount}} tot en met zondag",
+    "week_over": "{{amount}} te veel",
+    "week_explain": "Dit is de maand × 12 ÷ 52. Loon dat elke week of om de paar weken komt en weekbudgetten zijn precies."
   },
   "subscriptions": {
     "total": "Samen {{month}} per maand, {{year}} per jaar",
@@ -653,7 +663,6 @@
     "no_name": "{{name}} is iemand anders",
     "mine": "Mijn eigen geld",
     "answered": "Opgeslagen. Alle transacties met deze partij zijn bijgewerkt.",
-    "who_paid": "Wie heeft je betaald?",
     "who_paid_hint": "Staat hier geld van jezelf bij, zoals spaargeld dat je terughaalde? Markeer het, dan telt het niet meer als inkomen.",
     "title": "Eigen rekeningen buiten de app",
     "explain": "Geld van en naar deze rekeningen telt niet als inkomen of uitgave.",
@@ -776,7 +785,7 @@
   "habits": {
     "title": "Uitgavenpatroon",
     "view": "Wat wil je zien",
-    "month_view": "Per maand",
+    "month_view": "Je maand",
     "no_months": "Er is nog geen volledige maand met transacties, dus er zijn nog geen voorstellen. Je kunt al wel zelf bedragen kiezen.",
     "left": "Over na vaste lasten en potjes",
     "short": "Elke maand tekort",
@@ -877,7 +886,15 @@
     "goal_saved": "Doel opgeslagen",
     "goal_removed": "Doel verwijderd",
     "save": "Opslaan",
-    "saved": "Opgeslagen"
+    "saved": "Opgeslagen",
+    "left_week": "Over per week na vaste lasten en potjes",
+    "short_week": "Elke week tekort",
+    "income_week": "Inkomen per week",
+    "a_month_week": "{{amount}} per week",
+    "set_aside_week": "Elke week opzijzetten",
+    "average_week": "Meestal geef je {{amount}} per week uit",
+    "per_month_week": "per week",
+    "goal_short_week": "{{amount}} per week te weinig om op tijd te zijn"
   },
   "home": {
     "offer": "Toon deze app in Home Assistant",
@@ -963,5 +980,26 @@
     "skipped_one": "1 dag overgeslagen, omdat de meterstand niet kan kloppen",
     "skipped_other": "{{count}} dagen overgeslagen, omdat de meterstanden niet kunnen kloppen",
     "skipped_hint": "De prognose gebruikt voor deze dagen een schatting."
+  },
+  "number": {
+    "in_month": "In {{month}}. Dat is {{amount}} per week.",
+    "by_category": "Per categorie",
+    "by_category_week": "Per categorie, per week",
+    "usual_category": "Waar het meestal heen gaat, per maand",
+    "usual_category_week": "Waar het meestal heen gaat, per week",
+    "payments_one": "1 betaling",
+    "payments_other": "{{count}} betalingen",
+    "largest": "Grootste betalingen",
+    "change_expected": "Weghalen of aanpassen bij Transacties",
+    "usual_bank": "Van je bankrekeningen",
+    "usual_card": "Op je creditcard",
+    "usual_sum": "De middelste maand is {{middle}}. Van de {{days}} dagen komen er nog {{left}}, dus dat maakt {{amount}}.",
+    "explain": {
+      "income_expected": "Dit komt regelmatig terug, dus de app verwacht het nog voor het einde van de maand.",
+      "charges_expected": "Deze komen regelmatig terug en zijn deze maand nog niet afgeschreven.",
+      "usual": "Alles naast vaste lasten, zoals boodschappen. De app neemt de middelste van je laatste volle maanden, dus één dure maand verandert dit niet.",
+      "saved": "Wat naar je spaarrekeningen ging, min wat terugkwam."
+    },
+    "in_month_week": "Per week, in {{month}}. De hele maand is {{amount}}."
   }
 }

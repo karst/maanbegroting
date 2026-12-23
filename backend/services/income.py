@@ -94,6 +94,16 @@ def expected_income(
     return sorted(result, key=lambda e: (e.on, e.name))
 
 
+def weeks_between_paydays(session: Session, until: date) -> dict[str, int]:
+    """Per payer who pays every one, two or four weeks: how many. By normalized name."""
+    result = {}
+    for payer, payments in _income_by_payer(session, until).items():
+        rhythm = _rhythm(sorted({p.booked_on for p in payments})[-RECENT_PAYMENTS:])
+        if rhythm and rhythm.days:
+            result[payer] = rhythm.days // 7
+    return result
+
+
 def _income_by_payer(session: Session, today: date) -> dict[str, list[Transaction]]:
     transactions = session.scalars(
         select(Transaction)
